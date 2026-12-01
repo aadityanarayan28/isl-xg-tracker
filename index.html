@@ -3740,8 +3740,8 @@ function TeamDetail({ s, idx, r, close }) {
    the chart) and the chances they create for others (xA per 90, across), and split into four by two dashed lines at the 82nd
    percentile of the players on it, one for each measure. The bottom left, where most players sit, draws only its top 20% (by
    both measures against the lines), so the chart is not crowded along its axes; the table under it lists everyone.
-   Who is on it: outfield players (anyone who kept goal in a match is left off) with at least 270 minutes, or a third of their
-   club's minutes once that is more, so the bar rises with the season. With clubs picked (three at most) there is no bar:
+   Who is on it: outfield players (anyone who kept goal in a match is left off) with at least 270 minutes, a bar that stays
+   put however many matches the clubs play. With clubs picked (three at most) there is no bar:
    every outfield player of theirs with a minute is on it, and one too far out for the scale sits at its edge, with an arrow.
    A player the page has no name for (a public file saved before line-up players were named) is left off too.
    Whose chart: All players, or Indian players (offered once the squads say who is Indian). The Indian players' chart is
@@ -3763,7 +3763,7 @@ const ARCH = {
   LL: { name: "Low xG, Low xA", where: "Bottom left" },
 };
 const ARCH_ORDER = ["HH", "HL", "LH", "LL"];
-const ARCH_MIN = 270;
+const ARCH_MIN = 270;                                        // the minutes bar, fixed for the whole season
 const ARCH_CLUBS = 3;                                        // the most clubs picked on the chart at once
 const ARCH_PCT = 0.82;                                       // where the dashed lines go: this percentile of each measure
 const ARCH_LL_SHOWN = 0.2;                                   // the share of the bottom left drawn: its top fifth
@@ -3784,8 +3784,7 @@ function archetypeRows(s, idx, agg, every) {
   for (const [id, a] of Object.entries(agg.played || {})) {
     if (keepers.has(id) || !idx[id] || !a.mins) continue;
     const d = agg.players[id], team = d ? d.team : idx[id].team;
-    const clubMins = agg.teams[team] ? agg.teams[team].mp * 90 : 0;
-    const regular = a.mins >= Math.max(ARCH_MIN, clubMins / 3);
+    const regular = a.mins >= ARCH_MIN;
     if (!regular && !every) continue;
     const npxg = d ? d.npxg : 0, xa = d ? d.xa : 0;
     out.push({ id, name: idx[id].name, team, short: tshort(s.teams, team), club: tname(s.teams, team), mins: a.mins, npxg, xa,
@@ -3796,7 +3795,7 @@ function archetypeRows(s, idx, agg, every) {
 /* every player the page has a name for, for picking in Player vs player: each with their totals and their numbers per 90 from
    whatever minutes they have played (none without minutes), whether they are one of the chart's players (regular), whether
    they kept goal (keeper), whether they are on a shot, as the one who took it or played the pass before it (tagged), and
-   their club's minutes bar */
+   the chart's minutes bar */
 function archAllRows(s, idx, agg, regulars) {
   const reg = new Set(regulars.map((r) => r.id));
   const tagged = new Set();
@@ -3805,11 +3804,11 @@ function archAllRows(s, idx, agg, regulars) {
   for (const m of Object.values(s.matches)) if (m.gk) { if (m.gk.h) keepers.add(m.gk.h); if (m.gk.a) keepers.add(m.gk.a); }
   return Object.keys(idx).map((id) => {
     const d = agg.players[id], a = (agg.played || {})[id], mins = a ? a.mins : 0, team = d ? d.team : idx[id].team;
-    const clubMins = agg.teams[team] ? agg.teams[team].mp * 90 : 0, npxg = d ? d.npxg : 0, xa = d ? d.xa : 0;
+    const npxg = d ? d.npxg : 0, xa = d ? d.xa : 0;
     return { id, name: idx[id].name, team, short: tshort(s.teams, team), club: tname(s.teams, team), mins, npxg, xa,
       xg: d ? d.xg : 0, g: d ? d.g : 0, bc: d ? d.bc : 0, bcm: d ? d.bcm : 0, bcc: d ? d.bcc : 0, kp: d ? d.kp : 0,
       npxg90: mins ? (npxg / mins) * 90 : null, xa90: mins ? (xa / mins) * 90 : null, sh: d ? d.sh : 0, card: !!d,
-      regular: reg.has(id), keeper: keepers.has(id), tagged: tagged.has(id), bar: Math.round(Math.max(ARCH_MIN, clubMins / 3)) };
+      regular: reg.has(id), keeper: keepers.has(id), tagged: tagged.has(id), bar: ARCH_MIN };
   });
 }
 /* where the dashed lines go: the 82nd percentile of each measure across the players on the chart */
