@@ -4189,10 +4189,10 @@ function ArchMenu({ id, label, value, rows, s, clubIds, taken, clubsOnly, everyo
 }
 
 /* a club's season for the comparison, counted as the season tables count it: every match it has a shot or an own goal in,
-   90 minutes a match (stoppage time never counts). Its goals are the ones from its own shots, as its xG is: own goals in its
-   favour are left out, as they are from a player's. Big chances, and the ones missed, are its shots worth more than 0.20 xG.
-   Against it, from the other side: shots, xG, the goals from those shots (own goals left out again, so that one club's goals
-   are the other's goals against) and big chances */
+   90 minutes a match (stoppage time never counts). Its goals are every goal it scored, own goals in its favour included, as
+   on the Teams tab (so its xG performance, goals minus xG, counts them too; xG never does). Big chances, and the ones
+   missed, are its shots worth more than 0.20 xG. Against it, from the other side: shots, xG, every goal it conceded (own
+   goals included again, so that one club's goals are the other's goals against) and big chances */
 function archTeamStats(s, tid) {
   const t = { mp: 0, xg: 0, g: 0, npxg: 0, bc: 0, bcm: 0, sha: 0, xga: 0, ga: 0, bca: 0 };
   for (const m of Object.values(s.matches)) {
@@ -4208,6 +4208,7 @@ function archTeamStats(s, tid) {
       if (x.sit !== "pen") t.npxg += v;
       if (big) { t.bc += 1; if (!goal) t.bcm += 1; }
     }
+    for (const o of m.og || []) { if (o.t === side) t.g += 1; else t.ga += 1; }
   }
   t.mins = t.mp * 90;
   return t;
@@ -4240,6 +4241,9 @@ const ARCH_M = {
   xg90: { label: "xG/90", get: (t) => archPer90(t.xg, t.mins), dp: 2 },
   g: { label: "Goals", get: (t) => t.g, dp: 0, note: "Scored from their own shots. Own goals are left out, as they are from xG." },
   perf: { label: "xG performance", get: (t) => t.g - t.xg, dp: 2, fmt: signed, note: "Goals minus xG" },
+  /* a club's goals and xG performance: own goals in its favour count */
+  tg: { label: "Goals", get: (t) => t.g, dp: 0, note: "Every goal scored, own goals in their favour included, as on the Teams tab" },
+  tperf: { label: "xG performance", get: (t) => t.g - t.xg, dp: 2, fmt: signed, note: "Goals minus xG, own goals in their favour included" },
   npxg: { label: "npxG", get: (t) => t.npxg, dp: 2 },
   npxg90: { label: "npxG/90", get: (t) => archPer90(t.npxg, t.mins), dp: 2 },
   bc: { label: "Big chances", get: (t) => t.bc, dp: 0 },
@@ -4250,7 +4254,7 @@ const ARCH_M = {
   xa90: { label: "xA/90", get: (t) => archPer90(t.xa, t.mins), dp: 2 },
   xga: { label: "xG against", get: (t) => t.xga, dp: 2, low: true },
   sha: { label: "Shots against", get: (t) => t.sha, dp: 0, low: true },
-  ga: { label: "Goals against", get: (t) => t.ga, dp: 0, low: true, note: "From the other side's shots. Own goals are left out, as they are from Goals." },
+  ga: { label: "Goals against", get: (t) => t.ga, dp: 0, low: true, note: "Every goal conceded, own goals included, as on the Teams tab" },
   bca: { label: "Big chances conceded", get: (t) => t.bca, dp: 0, low: true },
   sotf: { label: "Shots on target faced", get: (t) => t.sotf, dp: 0, low: true },
   gc: { label: "Goals conceded", get: (t) => t.gc, dp: 0, low: true, note: "Every goal conceded while in goal, own goals included" },
@@ -4264,7 +4268,7 @@ const ARCH_M = {
 const ARCH_ROWS = {
   players: ["mins", "xg", "xg90", "g", "perf", "npxg", "npxg90", "bc", "bcc", "bcm", "kp", "xa", "xa90"],
   keepers: ["sotf", "gc", "sv", "xgotf", "xgotf90", "xsv", "gp"],
-  teams: ["xg", "xg90", "g", "perf", "npxg", "npxg90", "bc", "bcm", "xga", "sha", "ga", "bca"],
+  teams: ["xg", "xg90", "tg", "tperf", "npxg", "npxg90", "bc", "bcm", "xga", "sha", "ga", "bca"],
 };
 /* the sides side by side (two to five), a row a measure: in each row the best number is green and the worst red, compared as
    shown (to the decimals shown), and the best is bold too, for anyone who cannot tell the two colours apart. The best is the
