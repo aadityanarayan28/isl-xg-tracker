@@ -458,6 +458,12 @@ table.tbl { border-collapse: collapse; width: 100%; font-size: 13.5px; }
 .top td.who .dot { margin-right: 8px; text-indent: 0; }
 .top td.who .club { margin-left: 7px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: var(--muted); white-space: nowrap; }
 .cmp th, .top th { line-height: 18px; }
+/* each name in Most xG opens that player's shots in the match (MatchShots), so it reads as a link: a dotted line under it,
+   solid while pointed at or focused */
+.top td.who a { color: inherit; text-decoration: underline dotted; text-decoration-color: var(--muted); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.top td.who a:hover, .top td.who a:focus-visible { text-decoration-style: solid; text-decoration-color: currentColor; }
+/* the list beside a player's shots in one match: the minute and the xG only as wide as they need, what happened the rest */
+.ms-tbl .ms-min, .ms-tbl .ms-xg { width: 1%; }
 .detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 18px; align-items: start; }
 @media (max-width: 880px) { .detail-grid { grid-template-columns: minmax(0, 1fr); } }
 /* a club's card on the public page: the whole pitch, with its matches beside it on a wide screen and under it otherwise.
@@ -2487,17 +2493,70 @@ function totalsTable(sc, sum, heads) {
 }
 
 /* the public page's other half beside the totals: the players with the most xG in the match, with their shots and goals.
-   A dot in his side's colour and the club's short name say which side each one played for. */
+   A dot in his side's colour and the club's short name say which side each one played for. shotsOf ({ href, go }) makes each
+   name a link to his shots in this match, which open in a window over the match page (MatchShots). */
 const TOP_N = 5;
-function topTable(idx, list, short) {
+function topTable(idx, list, short, shotsOf) {
   return h("table", { className: "top" },
     h("caption", { className: "sr" }, "The players with the most xG in this match"),
     h("thead", null, h("tr", null,
       h("th", { scope: "col" }, "Player"), h("th", { className: "num", scope: "col" }, "Shots"),
       h("th", { className: "num", scope: "col" }, "xG"), h("th", { className: "num", scope: "col" }, "Goals"))),
     h("tbody", null, list.map((r) => h("tr", { key: r.t + r.p },
-      h("td", { className: "who" }, h("i", { className: "dot " + (r.t === "h" ? "home" : "away") }), pname(idx, r.p), h("span", { className: "club" }, short[r.t])),
+      h("td", { className: "who" }, h("i", { className: "dot " + (r.t === "h" ? "home" : "away") }),
+        shotsOf ? h("a", { href: shotsOf.href(r.p), onClick: (e) => { if (!plainClick(e)) return; e.preventDefault(); shotsOf.go(r.p); } }, pname(idx, r.p)) : pname(idx, r.p),
+        h("span", { className: "club" }, short[r.t])),
       h("td", { className: "num" }, r.sh), h("td", { className: "num" }, f2(r.xg)), h("td", { className: "num" }, r.g)))));
+}
+
+/* a player's shots in one match, in the card window over the match page (the public page only), opened from his name in
+   Most xG. The address names it (#matches/<id>/<home>-v-<away>/shots/<player id>/<name>), so it can be linked to and opened
+   in a new tab, and Close, Escape, a click on the shade or Back come back to the match just as it was: the Matches tab stays
+   the current one throughout. His shots only, in this match only: in his side's colour on the match page (as on the match's
+   own map), on the half of the pitch he attacked, each sized by its xG and ringed with dots when it was a big chance missed;
+   pointing at one shows its numbers and where it ended up. Beside the map they are listed by minute (a shot with no minute
+   last), and pointing at a row or focusing it picks its shot out on the map, as on a player's card. */
+function MatchShots({ s, idx, m, pid, close }) {
+  const shots = useMemo(() => (m.shots || []).map((x, i) => ({ x, i })).filter((o) => o.x.p === pid)
+    .sort((a, b) => (a.x.min == null) - (b.x.min == null) || (a.x.min || 0) - (b.x.min || 0) || a.i - b.i).map((o) => o.x), [m.shots, pid]);
+  const [ptr, setPtr] = useState(null);
+  const [foc, setFoc] = useState(null);
+  const pick = ptr || foc;
+  const sd = shots.length ? shots[0].t : "h", team = sd === "h" ? m.home : m.away, opp = sd === "h" ? m.away : m.home;
+  const who = pname(idx, pid), cls = (x) => (x.t === "h" ? "home" : "away"), k = sd === "h" ? "home" : "away";
+  const marks = shots.map((x) => {
+    const nb = shotNumbers(x, true);
+    return { id: x.id, x: x.x, y: x.y, v: Model.xg(x), goal: x.out === "goal", cls: cls(x), value: nb.value, end: shotEnd(x), bcm: bigMiss(x),
+      lines: [who + (x.min != null ? " \u00b7 " + x.min + "\u2032" : ""), shotLine(x)],
+      aria: (x.min != null ? "Minute " + x.min + ", " : "") + shotLine(x) + ", " + nb.aria + (bigMiss(x) ? ", a big chance missed" : "") };
+  });
+  const xg = shots.reduce((t, x) => t + Model.xg(x), 0);
+  return h("div", { className: "card stack" },
+    h("div", { className: "toolbar" },
+      h("div", { className: "card-head" }, h(Crest, { id: team, size: 40 }),
+        h("div", null, h("h2", { className: "h2" }, who),
+          h("p", { className: "sub" }, tname(s.teams, team) + " \u00b7 v " + tname(s.teams, opp) + (m.date ? ", " + fmtDate(m.date) : "")))),
+      h("button", { type: "button", className: "btn", onClick: close }, "Close")),
+    h("div", { className: "kpis" }, h(Kpi, { v: shots.length, k: "Shots" }), h(Kpi, { v: shots.filter((x) => Model.onTarget(x)).length, k: "On target" }),
+      h(Kpi, { v: shots.filter((x) => x.out === "goal").length, k: "Goals" }), h(Kpi, { v: shots.filter((x) => bigMiss(x)).length, k: "Big chances missed" }), h(Kpi, { v: f2(xg), k: "xG" })),
+    h("div", { className: "detail-grid" },
+      h("div", null, h(PitchMap, { marks, lit: pick ? [pick] : null, label: "Shot map for " + who + " in this match" }),
+        h("div", { className: "legend" }, h("span", null, h("i", { className: "dot " + k }), "Goal"), h("span", null, h("i", { className: "dot soft " + k }), "No goal"),
+          h("span", null, h(RingKey, { cls: k }), "Big chance missed"), h("span", null, "Bigger means higher xG"), h("span", null, "Hover over a shot to see where it ended up"))),
+      h(TblWrap, null, h("table", { className: "tbl ms-tbl" },
+        h("caption", { className: "sr" }, "Shots by " + who + " in this match"),
+        h("thead", null, h("tr", null, h("th", { className: "num ms-min", scope: "col" }, "Min"), h("th", { scope: "col" }, "What happened"), h("th", { className: "num ms-xg", scope: "col" }, "xG"))),
+        /* each row is its shot's mark on the map (data-shot) */
+        h("tbody", null, shots.map((x) => h("tr", {
+          key: x.id, "data-shot": x.id, tabIndex: 0, className: pick === x.id ? "sel" : undefined,
+          onPointerEnter: (e) => { if (e.pointerType === "mouse") setPtr(x.id); },
+          onPointerLeave: (e) => { if (e.pointerType === "mouse") setPtr((v) => (v === x.id ? null : v)); },
+          onFocus: () => setFoc(x.id),
+          onBlur: () => setFoc((v) => (v === x.id ? null : v)),
+        },
+          h("td", { className: "num ms-min" }, x.min != null ? x.min + "\u2032" : ""),
+          h("td", null, shotOutcome(x)),
+          h("td", { className: "num ms-xg" }, f2(Model.xg(x))))))))));
 }
 
 function MatchView({ s, idx, matchId, back, view, onView }) {
@@ -2511,6 +2570,7 @@ function MatchView({ s, idx, matchId, back, view, onView }) {
 function MatchBody({ s, idx, matchId, back, backBtn, view, onView }) {
   const m = s.matches[matchId];
   const can = s.canWrite;
+  const nav = useContext(NavCtx);                            // the public page's addresses (null in the tracker)
   const [draft, setDraft] = useState(() => blankDraft("h"));
   /* for a shot off target or blocked the pitch takes two spots: where it was taken and where it ended up. pickEnd says which
      one the next click places. */
@@ -2779,13 +2839,21 @@ function MatchBody({ s, idx, matchId, back, backBtn, view, onView }) {
       h("h2", { className: "h2" }, "Match totals"),
       totalsTable(sc, sum, short));
     const top = Stats.matchPlayers(m).slice(0, TOP_N);
+    /* each name opens his shots in this match, in a window over this page, with an address of its own */
+    const shotsOf = nav ? { href: (p) => nav.href({ tab: "matches", matchId, item: p }), go: (p) => nav.go({ tab: "matches", matchId, item: p }) } : null;
     const topCard = h("div", { className: "card stack tight top-card" },
       h("h2", { className: "h2" }, "Most xG"),
-      top.length ? topTable(idx, top, short) : h("p", { className: "sub" }, "No shots in this match."));
-    /* the public page draws the two clubs in their own colours (see clubs.js): every dot, line and key on it follows */
+      top.length ? topTable(idx, top, short, shotsOf) : h("p", { className: "sub" }, "No shots in this match."));
+    /* the public page draws the two clubs in their own colours (see clubs.js): every dot, line and key on it follows, the
+       window's too, as it is drawn inside the page */
     const cc = ClubColours.match(m.home, m.away);
+    /* the player whose shots the address names, if he shot in this match; Close, Escape or the shade step back to the match */
+    const want = nav && nav.route.tab === "matches" && nav.route.matchId === matchId ? nav.route.item : null;
+    const shooter = want && (m.shots || []).some((x) => x.p === want) ? want : null;
+    const pop = shooter ? h(CardPop, { key: shooter, label: "Shots by " + pname(idx, shooter) + " in this match", onClose: () => nav.backTo({ tab: "matches", matchId }) },
+      (leave) => h(MatchShots, { s, idx, m, pid: shooter, close: leave })) : null;
     return h("div", { className: "stack" + (cc ? " club-colors" : ""), style: cc || undefined }, backBtn, header,
-      h("div", { className: "pair" }, totalsCard, topCard), h(MatchTimeline, { s, idx, m, can: false, withMap: true }));
+      h("div", { className: "pair" }, totalsCard, topCard), h(MatchTimeline, { s, idx, m, can: false, withMap: true }), pop);
   }
   return h("div", { className: "stack" }, backBtn, header, viewBar,
     view === "timeline" ? h(MatchTimeline, { s, idx, m, can }) : view === "lineups" ? h(LineupsView, { s, idx, m, matchId, can }) : h(Frag, null, tagger, shotsCard));
@@ -5316,14 +5384,17 @@ const SEASON_LABEL = PAGE_NAMES.season || "2026-27";
    Every screen a reader can reach has its own address after the #, so the browser's Back and Forward step through them, and
    whatever opens a screen is a real link that the browser can open in a new tab (middle click, Ctrl or Cmd click, the
    right-click menu, a long press). #matches, #players, #keepers, #teams and #method are the tabs; #matches/<id>/<home>-v-<away>
-   is one match; #players/<id>/<name>, #keepers/<id>/<name> and #teams/<id>/<name> open a player's, keeper's or club's card;
-   #visualiser/players/<id>/<name> (and keepers, and teams) opens the same card over the Visualiser, where its charts link to.
+   is one match, and #matches/<id>/<home>-v-<away>/shots/<player id>/<name> one player's shots in it, in a window over the
+   match (MatchShots); #players/<id>/<name>, #keepers/<id>/<name> and #teams/<id>/<name> open a player's, keeper's or club's
+   card; #visualiser/players/<id>/<name> (and keepers, and teams) opens the same card over the Visualiser, where its charts
+   link to.
    Only the id counts: the words after it are there to read. Each screen also names itself in the browser's tab:
-   "ISL 2026-27: Players", "ISL 2026-27: Bengaluru FC vs SC Delhi", "ISL 2026-27: Ryan Williams".
+   "ISL 2026-27: Players", "ISL 2026-27: Bengaluru FC vs SC Delhi", "ISL 2026-27: Ryan Williams", and for a player's shots in
+   a match "ISL 2026-27: Ryan Williams, Bengaluru FC vs SC Delhi".
    The tracker keeps its own way: no addresses, one title. */
 const slugOf = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 const VIS_CARDS = ["players", "keepers", "teams"];
-const routeKey = (r) => r.tab + "/" + ((r.tab === "matches" ? r.matchId : r.tab === "visualiser" && r.item ? r.card + "/" + r.item : r.item) || "");
+const routeKey = (r) => r.tab + "/" + ((r.tab === "matches" ? (r.matchId && r.item ? r.matchId + "/" + r.item : r.matchId) : r.tab === "visualiser" && r.item ? r.card + "/" + r.item : r.item) || "");
 function routeOfHash(hash) {
   const parts = String(hash || "").replace(/^#/, "").split("/");
   const tab = parts[0];
@@ -5335,7 +5406,13 @@ function routeOfHash(hash) {
   }
   let id = null;
   try { id = parts[1] ? decodeURIComponent(parts[1]) : null; } catch (e) { id = null; }
-  if (tab === "matches") return { tab, matchId: id, item: null, view: "tag" };
+  if (tab === "matches") {
+    /* a player's shots in the match: the id straight after "shots" (the words between are there to read) */
+    const at = id ? parts.indexOf("shots", 2) : -1;
+    let pid = null;
+    try { pid = at >= 2 && parts[at + 1] ? decodeURIComponent(parts[at + 1]) : null; } catch (e) { pid = null; }
+    return { tab, matchId: id, item: pid, view: "tag" };
+  }
   return { tab, matchId: null, item: tab === "players" || tab === "keepers" || tab === "teams" ? id : null, view: "tag" };
 }
 function hashOfRoute(r, s, idx) {
@@ -5349,13 +5426,14 @@ function hashOfRoute(r, s, idx) {
   const m = r.tab === "matches" ? s.matches[id] : null;
   const words = r.tab === "matches" ? (m ? slugOf(tshort(s.teams, m.home)) + "-v-" + slugOf(tshort(s.teams, m.away)) : "") :
     r.tab === "teams" ? (s.teams[id] ? slugOf(tname(s.teams, id)) : "") : (idx[id] ? slugOf(pname(idx, id)) : "");
-  return "#" + r.tab + "/" + encodeURIComponent(id) + (words ? "/" + words : "");
+  const shots = r.tab === "matches" && r.item ? "/shots/" + encodeURIComponent(r.item) + (idx[r.item] ? "/" + slugOf(pname(idx, r.item)) : "") : "";
+  return "#" + r.tab + "/" + encodeURIComponent(id) + (words ? "/" + words : "") + shots;
 }
 function titleOfRoute(r, s, idx) {
   const id = r.tab === "matches" ? r.matchId : r.item;
   const m = r.tab === "matches" && id ? s.matches[id] : null;
   const kind = r.tab === "visualiser" ? r.card : r.tab;
-  const what = m ? tname(s.teams, m.home) + " vs " + tname(s.teams, m.away) :
+  const what = m ? (r.item && idx[r.item] ? pname(idx, r.item) + ", " : "") + tname(s.teams, m.home) + " vs " + tname(s.teams, m.away) :
     id && kind === "teams" && s.teams[id] ? tname(s.teams, id) :
       id && (kind === "players" || kind === "keepers") && idx[id] ? pname(idx, id) :
         (TABS.find((x) => x[0] === r.tab) || TABS[0])[1];
@@ -5436,6 +5514,14 @@ function App({ initial }) {
     if (READER && st && st.from === tab + "/") { try { window.history.back(); return; } catch (e) { /* step on instead */ } }
     go({ tab });
   };
+  /* back to the screen a window was opened over (a match, for a player's shots in it): a step back when that is where the
+     reader came from, so the screen is just where they left it; otherwise on to it as a new step */
+  const backTo = (r) => {
+    r = Object.assign({ matchId: null, item: null, card: null, view: "tag" }, r);
+    const st = window.history.state;
+    if (READER && st && st.from === routeKey(r)) { try { window.history.back(); return; } catch (e) { /* step on instead */ } }
+    go(r);
+  };
   /* the public page follows the browser's Back and Forward (and an address typed in), back to where that screen was scrolled */
   useEffect(() => {
     if (!READER) return undefined;
@@ -5465,7 +5551,7 @@ function App({ initial }) {
   const agg = useMemo(() => Stats.aggregate(s.teams, s.matches), [s.teams, s.matches]);
   /* the public page names the screen in the browser's tab */
   useEffect(() => { if (READER) { try { document.title = titleOfRoute(route, s, idx); } catch (e) { /* the page keeps its own */ } } }, [route, s, idx]);
-  const nav = READER ? { route, href: (r) => hashOfRoute(Object.assign({ matchId: null, item: null }, r), s, idx), go, toList } : null;
+  const nav = READER ? { route, href: (r) => hashOfRoute(Object.assign({ matchId: null, item: null }, r), s, idx), go, toList, backTo } : null;
 
   let sync = null;
   if (s.phase === "loading") sync = h("span", { className: "sync" }, h(IconDots), "Loading");
