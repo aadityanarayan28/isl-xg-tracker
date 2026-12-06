@@ -4502,8 +4502,9 @@ function moreShare(s, idx) {
 }
 
 /* ATTACK VS DEFENCE: every club as its crest, its non-penalty xG for a match across, against a match up, fewer at the top, on
-   one scale both ways; dashed lines at the league's average (the same both ways, as every chance for one club is against
-   another), so the top right is strong at both ends */
+   one scale both ways; dashed lines at two fixed marks (ATTACK_CUT), 1.3 for a match for attack and 1.1 against for defence,
+   so the top right is strong at both ends; the scale always takes in both lines */
+const ATTACK_CUT = { f: 1.3, a: 1.1 };                        // where the dashed lines go: non-penalty xG for, and against, a match
 function MoreAttack({ s, clubs, cards }) {
   const hot = useMoreHot();
   const W = Math.max(300, Math.round(useWidth(hot.box, 1000))), narrow = W < 600;
@@ -4511,8 +4512,8 @@ function MoreAttack({ s, clubs, cards }) {
     .map((c) => ({ id: c.id, name: tname(s.teams, c.id), short: tshort(s.teams, c.id), mp: c.mp, f: c.npxg / c.mp, a: c.npxga / c.mp, d: (c.npxg - c.npxga) / c.mp })), [clubs, s.teams]);
   if (!rows.length) return h("div", { className: "empty" }, h("strong", null, "No matches yet"), "The chart needs a match with a shot.");
   const go = (id) => cards.go("teams", id), href = (id) => cards.href("teams", id);
-  const lg = rows.reduce((t, r) => t + r.f * r.mp, 0) / rows.reduce((t, r) => t + r.mp, 0);
-  const vals = rows.flatMap((r) => [r.f, r.a]), lo = Math.min(...vals), hi = Math.max(...vals), pad = Math.max((hi - lo) * 0.12, 0.1);
+  const cf = ATTACK_CUT.f, ca = ATTACK_CUT.a;
+  const vals = rows.flatMap((r) => [r.f, r.a]).concat([cf, ca]), lo = Math.min(...vals), hi = Math.max(...vals), pad = Math.max((hi - lo) * 0.12, 0.1);
   const v0 = Math.max(0, Math.floor((lo - pad) * 10) / 10), v1 = Math.ceil((hi + pad) * 10) / 10;
   const m = { l: narrow ? 46 : 60, r: narrow ? 10 : 16, t: 12, b: narrow ? 46 : 54 };
   const H = Math.round(narrow ? W * 1.05 : Math.min(W * 0.6, 620)), pw = W - m.l - m.r, ph = H - m.t - m.b;
@@ -4533,11 +4534,11 @@ function MoreAttack({ s, clubs, cards }) {
   return h(Frag, null,
     h("div", { className: "mo-chart", ref: hot.box },
       h("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H, role: "group",
-        "aria-label": "Attack vs defence: " + rows.length + " clubs, non-penalty xG for per match across and against per match up, fewer against at the top; dashed lines at the league's average of " + f2(lg) + ". The table below lists every club." },
+        "aria-label": "Attack vs defence: " + rows.length + " clubs, non-penalty xG for per match across and against per match up, fewer against at the top; dashed lines at " + moreTick(cf) + " for a match (attack) and " + moreTick(ca) + " against a match (defence). The table below lists every club." },
         moreAxes({ m, W, H, sx, sy, xt: ticks, yt: ticks, narrow, xLabel: (narrow ? "npxG for per match" : "Non-penalty xG for per match") + " \u2192",
           yLabel: (narrow ? "npxG against per match" : "Non-penalty xG against per match") + ", fewer at the top" }),
-        h("line", { className: "ar-cut", x1: sx(lg), x2: sx(lg), y1: m.t, y2: m.t + ph }),
-        h("line", { className: "ar-cut", x1: m.l, x2: m.l + pw, y1: sy(lg), y2: sy(lg) }),
+        h("line", { className: "ar-cut", x1: sx(cf), x2: sx(cf), y1: m.t, y2: m.t + ph }),
+        h("line", { className: "ar-cut", x1: m.l, x2: m.l + pw, y1: sy(ca), y2: sy(ca) }),
         corners.map((c) => c.el),
         marks.map((k) => h("a", Object.assign({ key: k.r.id, href: href(k.r.id), "aria-label": k.r.name + ": " + f2(k.r.f) + " for, " + f2(k.r.a) + " against a match", className: "mo-mark", "data-club": k.r.id },
           hot.on(k.r.id, k.x, k.y, () => go(k.r.id))),
@@ -4548,7 +4549,7 @@ function MoreAttack({ s, clubs, cards }) {
         labels.map((l) => h("text", { key: "l" + l.k.r.id, className: "ar-lab", x: l.x, y: l.y }, l.k.text))),
       t ? h(MoreTip, { hot: hot.hot, W }, h("strong", null, t.name), moreRow("npxG for per match", f2(t.f)), moreRow("npxG against per match", f2(t.a)),
         moreRow("Difference", signed(t.d)), moreRow("Matches", t.mp, true), moreGo(hot.hot.touch, "their card")) : null),
-    h("p", { className: "mo-key" }, "Dashed lines: the league's average, " + f2(lg) + " non-penalty xG a match. Penalties are left out."),
+    h("p", { className: "mo-key" }, "Dashed lines: attack at " + moreTick(cf) + " non-penalty xG for per match, defence at " + moreTick(ca) + " non-penalty xG against per match. Penalties are left out."),
     moreTable("The " + rows.length + " clubs as a table", h(SortTable, { cols: COLS, rows, initial: { key: "d", dir: -1 }, rowKey: (r) => r.id, onRow: go, rowHref: href, caption: "Every club's non-penalty xG for and against per match" })));
 }
 
