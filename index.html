@@ -226,6 +226,41 @@ textarea.input { min-height: 110px; resize: vertical; }
 .xi-list .nk { color: var(--muted); font-style: italic; }
 .xi-h .fm { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .xi-out { margin-top: 8px; font-size: 12.5px; color: var(--ink-2); }
+/* the Predictor's folded matches: the clubs over a bar in their colours with each result's chance inside it */
+.pred-list { display: grid; gap: 10px; }
+.card.pred { padding: 0; }
+.pred-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "names chev" "bar chev"; gap: 8px 14px; align-items: center; padding: 14px 16px; color: inherit; text-decoration: none; border-radius: 12px; scroll-margin-top: 12px; }
+.pred-line:hover { background: var(--sunken); }
+.pred-line:focus-visible { outline-offset: -2px; border-radius: 12px; }
+.pred.open .pred-line { border-radius: 12px 12px 0 0; }
+.pl-names { grid-area: names; display: flex; justify-content: space-between; gap: 12px; min-width: 0; font-weight: 600; font-size: 15px; }
+.pl-names > span { min-width: 0; overflow-wrap: anywhere; }
+.pl-a { text-align: right; }
+.nm-short { display: none; }
+@media (max-width: 559px) { .pl-names .nm-full { display: none; } .pl-names .nm-short { display: inline; } }
+.pbig { grid-area: bar; display: flex; gap: 2px; height: 30px; border-radius: 7px; overflow: hidden; }
+.pbig span { display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: 2.9em; font-family: var(--font-display); font-weight: 600; font-size: 16px; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pbig .ph { background: var(--home); color: var(--ih, #fff); }
+.pbig .pd { background: var(--line-2); color: var(--ink); }
+.pbig .pa { background: var(--away); color: var(--ia, #fff); }
+.pbig .fav { font-weight: 700; }
+.pred { --ih: var(--ih-l); --ia: var(--ia-l); }
+:root[data-theme="dark"] .pred { --ih: var(--ih-d); --ia: var(--ia-d); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pred { --ih: var(--ih-d); --ia: var(--ia-d); } }
+.pl-chev { grid-area: chev; display: flex; color: var(--muted); }
+.pl-chev svg, .fold > summary svg, .pred-collapse svg { width: 16px; height: 16px; flex: none; transition: transform .15s; }
+.pred.open .pl-chev svg, .fold[open] > summary svg, .pred-collapse svg { transform: rotate(180deg); }
+.pred-more { padding: 2px 16px 16px; }
+.fold > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.xi-fold > summary { border: 1px solid var(--line-2); border-radius: 7px; padding: 6px 12px; font-weight: 500; background: var(--surface); }
+.xi-fold > summary:hover { border-color: var(--ink-2); }
+.xi-fold[open] > summary { margin-bottom: 14px; }
+.xi-fold:not([open]) .when-open, .xi-fold[open] .when-shut { display: none; }
+.pred-foot { display: flex; justify-content: center; padding-top: 2px; }
+.pred-collapse { display: inline-flex; align-items: center; gap: 6px; }
+.defs-fold > summary { padding: 4px 0; }
+.defs-fold[open] > summary { margin-bottom: 12px; }
 .sc-top { display: flex; align-items: baseline; gap: 12px; margin: 0; }
 .sc-nm { min-width: 0; font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
 .sc-p { margin-left: auto; font-family: var(--font-display); font-weight: 700; font-size: 26px; line-height: 1.05; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -1329,6 +1364,14 @@ const CLUB_SWITCH = new Set([
    the end of the pitch), and 3:1 or more against the pitch in both. A plain grey cannot clear all that on the light page,
    hence the touch of warmth. */
 const CONCEDED = ["#72646b", "#b9a9ad"];
+/* black or white, whichever stands out more on a colour (#rrggbb): one of the two always reaches 4.5 to 1 */
+function inkOn(hex) {
+  const v = String(hex || "").replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(v)) return "#fff";
+  const c = [0, 2, 4].map((k) => parseInt(v.slice(k, k + 2), 16) / 255).map((x) => (x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)));
+  const L = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  return 1.05 / (L + 0.05) >= (L + 0.05) / 0.05 ? "#fff" : "#000";
+}
 const ClubColours = {
   /* the two colours a match is drawn in, as CSS custom properties for the page around it; null keeps blue and orange */
   match(homeId, awayId) {
@@ -1336,6 +1379,12 @@ const ClubColours = {
     if (!H || !A || homeId === awayId) return null;
     const away = CLUB_SWITCH.has(homeId + "|" + awayId) ? A.change : A.own;
     return { "--ch-l": H.own[0], "--ch-d": H.own[1], "--ca-l": away[0], "--ca-d": away[1] };
+  },
+  /* the ink for numbers written on a match's two colours (the Predictor's bars), for the light page and the dark one; the
+     standard blue and orange where the match has no colours */
+  ink(homeId, awayId) {
+    const c = ClubColours.match(homeId, awayId) || { "--ch-l": "#2a78d6", "--ch-d": "#3987e5", "--ca-l": "#eb6834", "--ca-d": "#d95926" };
+    return { "--ih-l": inkOn(c["--ch-l"]), "--ih-d": inkOn(c["--ch-d"]), "--ia-l": inkOn(c["--ca-l"]), "--ia-d": inkOn(c["--ca-d"]) };
   },
   /* one club on its own (a player's or a keeper's shot map): its own colour, in the home slot */
   club(id) {
@@ -5930,59 +5979,93 @@ const PRED_DEFS = [
   ["How sure", "These are chances, not certainties: football has few goals, and even the best models call only about half of all results right."],
 ];
 
+/* whether the page has opened yet: an address naming one match opens it, scrolled to, only when the page first opens on it */
+const PRED_LANDED = { done: false };
 function PredictorView({ s, idx }) {
   const clubs = useMemo(() => Object.keys(s.teams), [s.teams]);
   const R = useMemo(() => Predict.fit(s.matches, clubs), [s.matches, clubs]);
   const T = useMemo(() => Predict.timing(s.matches), [s.matches]);
   const S = useMemo(() => Predict.scoring(s.matches, s.teams), [s.matches, s.teams]);
+  /* which match is open: the address says (#predictor/<id>/<home>-v-<away>), one at a time */
+  const card = useCard("predictor"), nav = useContext(NavCtx);
+  const listHref = nav ? nav.href({ tab: "predictor" }) : undefined;
+  useEffect(() => {
+    if (!PRED_LANDED.done && card.sel) {
+      const el = document.getElementById("pred-" + card.sel);
+      if (el) { try { el.scrollIntoView({ block: "start" }); } catch (e) { /* fine where it is */ } }
+    }
+    PRED_LANDED.done = true;
+  }, []);
   const games = s.next || [];
   const played = Object.keys(s.matches).length;
   if (!games.length) return h("div", { className: "empty" }, h("strong", null, "No matches to predict"), "The next matches show here once their fixtures are in.");
   if (!R) return h(NoShotsYet, { what: "predictions for the next matches" });
   return h("div", { className: "stack" },
-    h("p", { className: "sub table-hint" }, "The next " + (games.length === 1 ? "match" : (["", "", "two", "three", "four", "five"][games.length] || String(games.length)) + " matches") + ", predicted from " + matchesWord(played) + ", the recent ones counting most. As each match finishes, the next one joins the list."),
-    games.map((g) => h(PredictCard, { key: g.id, s, idx, g, R, T, S, games })),
-    h("section", { className: "stack tight" },
-      h("h2", { className: "h2" }, "How these are made"),
+    h("p", { className: "sub table-hint" }, "The next " + (games.length === 1 ? "match" : (["", "", "two", "three", "four", "five"][games.length] || String(games.length)) + " matches") + ", predicted from " + matchesWord(played) + ", the recent ones counting most. As each match finishes, the next one joins the list. Each bar splits the home win, the draw and the away win: open a match for the rest."),
+    h("div", { className: "pred-list" }, games.map((g) => h(PredictMatch, { key: g.id, s, idx, g, R, T, S, games, open: card.sel === g.id,
+      toggle: () => card.toggle(g.id), close: card.close, href: card.sel === g.id ? listHref : card.href && card.href(g.id) }))),
+    h("details", { className: "fold defs-fold" },
+      h("summary", null, h("h2", { className: "h2" }, "How these are made"), h(IconDown)),
       h(Defs, { items: PRED_DEFS })));
 }
 
-function PredictCard({ s, idx, g, R, T, S, games }) {
+/* one of the next matches: its two clubs over a bar in their colours, the chance of each result written inside it, the
+   likelier's in bold. The whole line opens the rest of the prediction (PredictDetails) and closes it again, as does Collapse
+   at its foot. After a click opens or closes it, the line is kept in sight (a match closing above can move it away) and
+   Collapse hands the focus back to it; a step back or forward is left where the browser puts it. */
+function PredictMatch({ s, idx, g, R, T, S, games, open, toggle, close, href }) {
   const p = useMemo(() => Predict.match(R, T, g), [R, T, g]);
+  const line = useRef(null), asked = useRef(false), was = useRef(open);
+  useEffect(() => {
+    if (was.current === open) return;
+    was.current = open;
+    if (!asked.current) return;
+    asked.current = false;
+    const el = line.current;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top;
+    if (top < 0 || top > window.innerHeight * 0.6) { try { el.scrollIntoView({ block: "start" }); } catch (e) { /* fine where it is */ } }
+    if (!open) { try { el.focus({ preventScroll: true }); } catch (e) { /* fine */ } }
+  }, [open]);
+  if (!p) return null;
+  const nm = { h: tname(s.teams, g.home), a: tname(s.teams, g.away) }, sh = { h: tshort(s.teams, g.home), a: tshort(s.teams, g.away) };
+  const [ph, pd, pa] = pct100([p.win.h, p.win.d, p.win.a]);
+  const fav = Math.max(ph, pd, pa);
+  const cc = ClubColours.match(g.home, g.away);
+  const seg = (cls, v) => h("span", { className: cls + (v === fav ? " fav" : ""), style: { flexGrow: v } }, v + "%");
+  return h("article", { className: "card pred" + (cc ? " club-colors" : "") + (open ? " open" : ""), id: "pred-" + g.id, style: Object.assign({}, cc || {}, ClubColours.ink(g.home, g.away)), "aria-label": nm.h + " vs " + nm.a },
+    h("a", { ref: line, className: "pred-line", href, "aria-expanded": open ? "true" : "false", "aria-controls": open ? "pred-more-" + g.id : undefined,
+      "aria-label": nm.h + " vs " + nm.a + ": " + nm.h + " win " + ph + "%, draw " + pd + "%, " + nm.a + " win " + pa + "%",
+      onClick: (e) => { if (!plainClick(e)) return; e.preventDefault(); asked.current = true; toggle(); } },
+      h("span", { className: "pl-names", "aria-hidden": "true" },
+        h("span", null, h("span", { className: "nm-full" }, nm.h), h("span", { className: "nm-short" }, sh.h)),
+        h("span", { className: "pl-a" }, h("span", { className: "nm-full" }, nm.a), h("span", { className: "nm-short" }, sh.a))),
+      h("span", { className: "pbig", "aria-hidden": "true" }, seg("ph", ph), seg("pd", pd), seg("pa", pa)),
+      h("span", { className: "pl-chev", "aria-hidden": "true" }, h(IconDown))),
+    open ? h(PredictDetails, { s, idx, g, R, S, games, p, nm, sh, close: () => { asked.current = true; close(); } }) : null);
+}
+
+/* the rest of one match's prediction, under its line: when and where, the expected goals, result and goals, the likely
+   scorers, and the likely elevens folded away until asked for; Collapse at the foot */
+function PredictDetails({ s, idx, g, R, S, games, p, nm, sh, close }) {
   /* both clubs' likely elevens, and who is suspended; the likely scorers come from the elevens */
   const sides = useMemo(() => ["h", "a"].map((sd) => {
     const team = sd === "h" ? g.home : g.away, opp = sd === "h" ? g.away : g.home, club = s.teams[team] || {};
     const out = Predict.suspended(s.matches, team, g, games);
     return { sd, team, opp, out, xi: Predict.lineup(s.matches, club.players, team, out.map((o) => o.p), club.formation) };
   }), [s.matches, s.teams, g, games]);
-  const sc = useMemo(() => sides.map((x) => (p && x.xi ? Predict.scorers(S, x.team, x.opp, p.np[x.sd], R.pen, x.xi.slots.map((slot, k) => ({ p: x.xi.pick[k], slot }))) : [])), [sides, p, S, R]);
-  if (!p) return null;
-  const nm = { h: tname(s.teams, g.home), a: tname(s.teams, g.away) }, sh = { h: tshort(s.teams, g.home), a: tshort(s.teams, g.away) };
-  const [ph, pd, pa] = pct100([p.win.h, p.win.d, p.win.a]);
-  const cc = ClubColours.match(g.home, g.away);
+  const sc = useMemo(() => sides.map((x) => (x.xi ? Predict.scorers(S, x.team, x.opp, p.np[x.sd], R.pen, x.xi.slots.map((slot, k) => ({ p: x.xi.pick[k], slot }))) : [])), [sides, p, S, R]);
   const both = (a, b) => sh.h + " " + pct(a) + " \u00b7 " + sh.a + " " + pct(b);
   const stat = (label, value) => h(Frag, { key: label }, h("dt", null, label), h("dd", null, value));
-  return h("article", { className: "card stack pred" + (cc ? " club-colors" : ""), style: cc || undefined, "aria-label": nm.h + " vs " + nm.a },
-    h("div", { className: "board" },
-      h("div", { className: "side h" }, h("div", { className: "nm" }, h("span", null, nm.h), h("i", { className: "dot home" })), h(Crest, { id: g.home, size: 46 })),
-      h("div", { className: "score pv", "aria-hidden": "true" }, "v"),
-      h("div", { className: "side" }, h(Crest, { id: g.away, size: 46 }), h("div", { className: "nm" }, h("i", { className: "dot away" }), h("span", null, nm.a))),
-      h("div", { className: "xgl h" }, f2(p.xg.h)),
-      h("div", { className: "mid" }, "Expected goals"),
-      h("div", { className: "xgl" }, f2(p.xg.a))),
+  return h("div", { className: "pred-more stack", id: "pred-more-" + g.id },
     h("div", { className: "meta" },
       h("span", null, fmtDate(g.date, true) + (g.ko ? ", " + fmtKo(g.ko) + " IST" : "")),
       g.venue ? h("span", null, g.venue) : null),
     h("div", { className: "pgrid" },
       h("section", { className: "stack tight" },
         h("h3", { className: "label" }, "Result"),
-        h("div", { className: "pbar", role: "img", "aria-label": nm.h + " win " + ph + "%, draw " + pd + "%, " + nm.a + " win " + pa + "%" },
-          h("span", { className: "ph", style: { width: ph + "%" } }), h("span", { className: "pd", style: { width: pd + "%" } }), h("span", { className: "pa", style: { width: pa + "%" } })),
-        h("div", { className: "plabels", "aria-hidden": "true" },
-          h("span", null, h("b", null, ph + "%"), sh.h + " win"),
-          h("span", { className: "pc" }, h("b", null, pd + "%"), "Draw"),
-          h("span", { className: "pr" }, h("b", null, pa + "%"), sh.a + " win")),
         h("dl", { className: "pstats" },
+          stat("Expected goals", sh.h + " " + f2(p.xg.h) + " \u00b7 " + sh.a + " " + f2(p.xg.a)),
           stat("First to score", both(p.first.h, p.first.a)),
           stat("Likeliest scores", p.scores.map((c) => c.h + "\u2013" + c.a + " " + pct(c.p)).join(", ")))),
       h("section", { className: "stack tight" },
@@ -5998,9 +6081,10 @@ function PredictCard({ s, idx, g, R, T, S, games }) {
     h("section", { className: "stack tight" },
       h("h3", { className: "label" }, "Likely scorers"),
       h("div", { className: "xi-grid" }, sides.map((x, k) => h(PredictScorers, { key: x.sd, s, idx, team: x.team, opp: x.opp, list: sc[k], xi: !!x.xi })))),
-    h("section", { className: "stack tight" },
-      h("h3", { className: "label" }, "Likely starting XIs"),
-      h("div", { className: "xi-grid" }, sides.map((x) => h(PredictXI, { key: x.sd, s, idx, team: x.team, xi: x.xi, out: x.out })))));
+    h("details", { className: "fold xi-fold" },
+      h("summary", null, h("span", { className: "when-shut" }, "Show likely XIs"), h("span", { className: "when-open" }, "Hide likely XIs"), h(IconDown)),
+      h("div", { className: "xi-grid" }, sides.map((x) => h(PredictXI, { key: x.sd, s, idx, team: x.team, xi: x.xi, out: x.out })))),
+    h("div", { className: "pred-foot" }, h("button", { type: "button", className: "btn pred-collapse", onClick: close }, h(IconDown), "Collapse")));
 }
 
 /* a club's likeliest scorer and why, from the season's facts: his share of the club's xG, the zone his shots come from
@@ -6057,7 +6141,7 @@ const SEASON_LABEL = PAGE_NAMES.season || "2026-27";
    is one match, and #matches/<id>/<home>-v-<away>/shots/<player id>/<name> one player's shots in it, in a window over the
    match (MatchShots); #players/<id>/<name>, #keepers/<id>/<name> and #teams/<id>/<name> open a player's, keeper's or club's
    card; #visualiser/players/<id>/<name> (and keepers, and teams) opens the same card over the Visualiser, where its charts
-   link to.
+   link to; #predictor/<id>/<home>-v-<away> opens one match's prediction on the Predictor.
    Only the id counts: the words after it are there to read. Each screen also names itself in the browser's tab:
    "ISL 2026-27: Players", "ISL 2026-27: Bengaluru FC vs SC Delhi", "ISL 2026-27: Ryan Williams", and for a player's shots in
    a match "ISL 2026-27: Ryan Williams, Bengaluru FC vs SC Delhi".
@@ -6083,7 +6167,11 @@ function routeOfHash(hash) {
     try { pid = at >= 2 && parts[at + 1] ? decodeURIComponent(parts[at + 1]) : null; } catch (e) { pid = null; }
     return { tab, matchId: id, item: pid, view: "tag" };
   }
-  return { tab, matchId: null, item: tab === "players" || tab === "keepers" || tab === "teams" ? id : null, view: "tag" };
+  return { tab, matchId: null, item: tab === "players" || tab === "keepers" || tab === "teams" || tab === "predictor" ? id : null, view: "tag" };
+}
+/* one of the matches the Predictor shows (the public page keeps them apart from the finished ones), or a match */
+function fixtureOf(s, id) {
+  return (s.next || []).find((x) => x.id === id) || s.matches[id] || null;
 }
 function hashOfRoute(r, s, idx) {
   const id = r.tab === "matches" ? r.matchId : r.item;
@@ -6093,8 +6181,8 @@ function hashOfRoute(r, s, idx) {
     const named = r.card === "teams" ? (s.teams[id] ? slugOf(tname(s.teams, id)) : "") : (idx[id] ? slugOf(pname(idx, id)) : "");
     return "#visualiser/" + r.card + "/" + encodeURIComponent(id) + (named ? "/" + named : "");
   }
-  const m = r.tab === "matches" ? s.matches[id] : null;
-  const words = r.tab === "matches" ? (m ? slugOf(tshort(s.teams, m.home)) + "-v-" + slugOf(tshort(s.teams, m.away)) : "") :
+  const m = r.tab === "matches" ? s.matches[id] : r.tab === "predictor" ? fixtureOf(s, id) : null;
+  const words = r.tab === "matches" || r.tab === "predictor" ? (m ? slugOf(tshort(s.teams, m.home)) + "-v-" + slugOf(tshort(s.teams, m.away)) : "") :
     r.tab === "teams" ? (s.teams[id] ? slugOf(tname(s.teams, id)) : "") : (idx[id] ? slugOf(pname(idx, id)) : "");
   const shots = r.tab === "matches" && r.item ? "/shots/" + encodeURIComponent(r.item) + (idx[r.item] ? "/" + slugOf(pname(idx, r.item)) : "") : "";
   return "#" + r.tab + "/" + encodeURIComponent(id) + (words ? "/" + words : "") + shots;
@@ -6103,7 +6191,9 @@ function titleOfRoute(r, s, idx) {
   const id = r.tab === "matches" ? r.matchId : r.item;
   const m = r.tab === "matches" && id ? s.matches[id] : null;
   const kind = r.tab === "visualiser" ? r.card : r.tab;
-  const what = m ? (r.item && idx[r.item] ? pname(idx, r.item) + ", " : "") + tname(s.teams, m.home) + " vs " + tname(s.teams, m.away) :
+  const pm = r.tab === "predictor" && id ? fixtureOf(s, id) : null;
+  const what = pm ? "Predictor, " + tname(s.teams, pm.home) + " vs " + tname(s.teams, pm.away) :
+    m ? (r.item && idx[r.item] ? pname(idx, r.item) + ", " : "") + tname(s.teams, m.home) + " vs " + tname(s.teams, m.away) :
     id && kind === "teams" && s.teams[id] ? tname(s.teams, id) :
       id && (kind === "players" || kind === "keepers") && idx[id] ? pname(idx, id) :
         (TABS.find((x) => x[0] === r.tab) || TABS[0])[1];
