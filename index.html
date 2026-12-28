@@ -6059,7 +6059,7 @@ function PredictDetails({ s, idx, g, R, S, games, p, nm, sh, close }) {
         h("dl", { className: "pstats" },
           stat("Expected goals", sh.h + " " + f2(p.xg.h) + " \u00b7 " + sh.a + " " + f2(p.xg.a)),
           stat("First to score", both(p.first.h, p.first.a)),
-          stat("Likeliest scores", p.scores.map((c) => c.h + "\u2013" + c.a + " " + pct(c.p)).join(", ")))),
+          stat("Likeliest exact scores", p.scores.map((c) => c.h + "\u2013" + c.a + " " + pct(c.p)).join(", ")))),
       h("section", { className: "stack tight" },
         h("h3", { className: "label" }, "Goals"),
         h("dl", { className: "pstats" },
