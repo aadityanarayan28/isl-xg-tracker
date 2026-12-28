@@ -807,6 +807,24 @@ dialog.pop::backdrop { background: rgba(10, 14, 12, 0.3); -webkit-backdrop-filte
 .mo-zv.z3 { fill: var(--zt3); }
 .mo-zv.z4 { fill: var(--zt4); }
 .mo-zv.z5 { fill: var(--zt5); }
+.mo-zv.halo { paint-order: stroke; stroke-linejoin: round; }
+.mo-zv.halo.z1 { stroke: var(--z1); }
+.mo-zv.halo.z2 { stroke: var(--z2); }
+.mo-zv.halo.z3 { stroke: var(--z3); }
+.mo-zv.halo.z4 { stroke: var(--z4); }
+.mo-zv.halo.z5 { stroke: var(--z5); }
+/* the Visualiser on a phone: one drop-down for the view, the clubs added from one, the lists one at a time */
+.ar-viewpick { display: flex; flex-direction: column; gap: 6px; }
+.ar-viewpick select { width: 100%; }
+.ar-clubpick { display: flex; flex-direction: column; gap: 8px; }
+.ar-clubpick .mo-pick select { width: 100%; min-width: 0; }
+.ar-picked .ar-chip svg { width: 12px; height: 12px; flex: none; }
+.ar-qpick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.ar-qbtn { appearance: none; cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; }
+.ar-qbtn b { font-size: 13.5px; font-weight: 600; }
+.ar-qbtn span { font-size: 12px; color: var(--muted); }
+.ar-qbtn:hover { border-color: var(--ink-2); }
+.ar-qbtn.on { background: var(--accent-soft); border-color: var(--accent); }
 .mo-zhot { fill: none; stroke: var(--ink); stroke-width: 2.5px; vector-effect: non-scaling-stroke; pointer-events: none; }
 .mo-zl { stroke: var(--line-2); stroke-width: 1px; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
 .mo-ramp { display: inline-flex; gap: 2px; }
@@ -4123,7 +4141,7 @@ function archChart(rows, cut, scale, W, hrefOf, view) {
   const cs = getComputedStyle(document.documentElement);
   const BODY = getComputedStyle(document.body).fontFamily || "sans-serif", DISPLAY = cs.getPropertyValue("--font-display").trim() || BODY;
   const R = ARCH_R, narrow = W < 600;
-  const H = Math.round(narrow ? W * 1.18 : Math.min(W * 0.64, 700));
+  const H = Math.round(narrow ? W * 1.3 : Math.min(W * 0.64, 700));
   const m = { l: narrow ? 46 : 62, r: narrow ? 8 : 14, t: 12, b: narrow ? 46 : 54 };
   const pw = W - m.l - m.r, ph = H - m.t - m.b;
   const ax = v.axes || rows;
@@ -4163,7 +4181,8 @@ function archChart(rows, cut, scale, W, hrefOf, view) {
   const drawn = v.mode === "clubs" ? pool : rows.filter((r) => archQuad(r, cut) !== "LL" || ll.shown.has(r.id));
   const FR = narrow ? ARCH_FR - 1 : ARCH_FR, CR = narrow ? ARCH_CR - 2 : ARCH_CR;
   const dots = drawn.map((r) => {
-    const fl = v.flags ? archFlag(r.nat) : null, cr = v.crests && CLUB_CRESTS[r.team] ? r.team : null, rad = cr ? CR : fl ? FR : R;
+    /* on a phone, plain dots: flags and crests at that size only crowd each other */
+    const fl = v.flags && !narrow ? archFlag(r.nat) : null, cr = v.crests && !narrow && CLUB_CRESTS[r.team] ? r.team : null, rad = cr ? CR : fl ? FR : R;
     const offX = r.xa90 > XMAX, offY = r.npxg90 > YMAX;
     return { r, fl, cr, rad, x: offX ? m.l + pw - rad - 1 : sx(r.xa90), y: offY ? m.t + rad + 1 : sy(r.npxg90), off: offX || offY ? [offX, offY] : null,
       q: archQuad(r, cut), href: hrefOf(r), kc: v.mode === "clubs" && v.kit ? v.kit(r.team) : null };
@@ -4190,8 +4209,9 @@ function archChart(rows, cut, scale, W, hrefOf, view) {
   const qfont = narrow ? 14 : 17, qline = qfont + 1, qf = "600 " + qfont + "px " + DISPLAY, late = [];
   for (const k of ARCH_ORDER) {
     const [x0, y0, x1, y1] = regions[k];
-    /* head to head the corners give only their names; with clubs picked, every one of their players is drawn */
-    const name = ARCH[k].name, cnt = v.mode === "vs" ? null : counts[k] + (counts[k] === 1 ? " player" : " players") + (v.mode !== "clubs" && k === "LL" && ll.shown.size < counts[k] ? ", top " + ll.shown.size + " drawn" : "");
+    /* head to head the corners give only their names, and so they do on a phone, where the switch under the chart has the
+       counts; with clubs picked, every one of their players is drawn */
+    const name = ARCH[k].name, cnt = v.mode === "vs" || narrow ? null : counts[k] + (counts[k] === 1 ? " player" : " players") + (v.mode !== "clubs" && k === "LL" && ll.shown.size < counts[k] ? ", top " + ll.shown.size + " drawn" : "");
     let lines = [name];
     if (archMeasure(name, qf) > x1 - x0 - 14) { const cm = name.indexOf(", "); lines = cm > 0 ? [name.slice(0, cm + 1), name.slice(cm + 2)] : [name]; }
     const cf = "400 11.5px " + BODY;
@@ -4251,8 +4271,9 @@ function archChart(rows, cut, scale, W, hrefOf, view) {
   {
     const lead = (q, key, n) => dots.filter((d) => d.q === q).sort((a, b) => (key ? b.r[key] - a.r[key] : score(b) - score(a))).slice(0, n);
     const rest = dots.filter((d) => v.mode === "clubs" || d.q !== "LL").sort((a, b) => score(b) - score(a));
-    const want = [...lead("HH", null, 4), ...lead("HL", "npxg90", 3), ...lead("LH", "xa90", 3), ...rest];
-    const maxLabels = v.mode === "clubs" ? (narrow ? 10 : 28) : (narrow ? 8 : 18), done = new Set();
+    /* on a phone, five: the top two of the top right and of the top left, and the bottom right's leader */
+    const want = narrow ? [...lead("HH", null, 2), ...lead("HL", "npxg90", 2), ...lead("LH", "xa90", 1), ...rest] : [...lead("HH", null, 4), ...lead("HL", "npxg90", 3), ...lead("LH", "xa90", 3), ...rest];
+    const maxLabels = v.mode === "clubs" ? (narrow ? 6 : 28) : (narrow ? 5 : 18), done = new Set();
     let placed = 0;
     for (const d of want) {
       if (placed >= maxLabels || done.has(d)) continue;
@@ -4265,7 +4286,7 @@ function archChart(rows, cut, scale, W, hrefOf, view) {
 }
 
 /* what the reader has picked on the tab (see VisualiserView), kept while they look at a card or another tab and come back */
-const ARCH_MEMO = { mode: "chart", whose: "all", clubs: [], kits: {}, vs: [null, null], gv: [null, null], tv: [null, null] };
+const ARCH_MEMO = { mode: "chart", whose: "all", clubs: [], kits: {}, vs: [null, null], gv: [null, null], tv: [null, null], quad: "HH" };
 const ARCH_MAX = 5;                                          // the most sides a head-to-head takes (it starts with two)
 const ARCH_NTH = ["First", "Second", "Third", "Fourth", "Fifth"];
 const ARCH_ALL = "*";                                        // the player menu's All players, above the clubs
@@ -4682,9 +4703,9 @@ function MoreAttack({ s, clubs, cards }) {
   const vals = rows.flatMap((r) => [r.f, r.a]), lo = Math.min(...vals), hi = Math.max(...vals), pad = Math.max((hi - lo) * 0.12, 0.1);
   const v0 = Math.max(0, Math.floor((lo - pad) * 10) / 10), v1 = Math.ceil((hi + pad) * 10) / 10;
   const m = { l: narrow ? 46 : 60, r: narrow ? 10 : 16, t: 12, b: narrow ? 46 : 54 };
-  const H = Math.round(narrow ? W * 1.05 : Math.min(W * 0.6, 620)), pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const H = Math.round(narrow ? W * 1.2 : Math.min(W * 0.6, 620)), pw = W - m.l - m.r, ph = H - m.t - m.b;
   const sx = (v) => m.l + ((v - v0) / (v1 - v0)) * pw, sy = (v) => m.t + ((v - v0) / (v1 - v0)) * ph;
-  const ticks = moreTicks(v0, v1, narrow ? 4 : 7), CS = narrow ? 24 : 30;
+  const ticks = moreTicks(v0, v1, narrow ? 4 : 7), CS = narrow ? 18 : 30;
   const corner = (a, d, right, top) => moreCorner(narrow ? [a + " attack,", d + " defence"] : [a + " attack, " + d + " defence"], right, top, m, pw, ph);
   const corners = [corner("Strong", "strong", true, true), corner("Weak", "strong", false, true), corner("Weak", "weak", false, false), corner("Strong", "weak", true, false)];
   const marks = rows.map((r) => ({ r, x: sx(r.f), y: sy(r.a), rad: CS / 2, text: r.short }));
@@ -4715,7 +4736,7 @@ function MoreAttack({ s, clubs, cards }) {
         labels.map((l) => h("text", { key: "l" + l.k.r.id, className: "ar-lab", x: l.x, y: l.y }, l.k.text))),
       t ? h(MoreTip, { hot: hot.hot, W }, h("strong", null, t.name), moreRow("npxG for per match", f2(t.f)), moreRow("npxG against per match", f2(t.a)),
         moreRow("Difference", signed(t.d)), moreRow("Matches", t.mp, true), moreGo(hot.hot.touch, "their card")) : null),
-    h("p", { className: "mo-key" }, "Dashed lines: the league's average, " + f2(lg) + " non-penalty xG a match. Penalties are left out."),
+    h("p", { className: "mo-key" }, "Dashed lines: the league's average, " + f2(lg) + " non-penalty xG a match. Penalties are left out." + (narrow ? " Tap a crest to see the club." : "")),
     moreTable("The " + rows.length + " clubs as a table", h(SortTable, { cols: COLS, rows, initial: { key: "d", dir: -1 }, rowKey: (r) => r.id, onRow: go, rowHref: href, caption: "Every club's non-penalty xG for and against per match" })));
 }
 
@@ -4815,19 +4836,22 @@ function MoreFinish({ s, idx, agg, cards }) {
   if (!rows.length) return h(Frag, null, switcher, h("div", { className: "empty" }, h("strong", null, "Nobody here yet"), keep ? "No keeper has faced a shot on target yet." : "No player has five shots yet."));
   const top = Math.max(...rows.map((r) => Math.max(r.x, r.y))), M = Math.max(1, Math.ceil(top + 0.4));
   const m = { l: narrow ? 46 : 60, r: narrow ? 10 : 16, t: 12, b: narrow ? 46 : 54 };
-  const H = Math.round(narrow ? W * 1.0 : Math.min(W * 0.58, 600)), pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const H = Math.round(narrow ? W * 1.15 : Math.min(W * 0.58, 600)), pw = W - m.l - m.r, ph = H - m.t - m.b;
   const sx = (v) => m.l + (v / M) * pw, sy = (v) => m.t + ph - (v / M) * ph;
-  const ticks = moreTicks(0, M, narrow ? 4 : 8), R = narrow ? 4.5 : 5.5, CR = narrow ? ARCH_CR - 2 : ARCH_CR;
-  const crested = (team) => !!CLUB_CRESTS[team];
+  const ticks = moreTicks(0, M, narrow ? 4 : 8), R = narrow ? 3.5 : 5.5, CR = narrow ? ARCH_CR - 2 : ARCH_CR;
+  /* on a phone, plain dots: crests at that size only crowd each other */
+  const crested = (team) => !narrow && !!CLUB_CRESTS[team];
   const clubsDrawn = [...new Set(rows.map((r) => r.team))].filter(crested);
   const marks = rows.map((r) => ({ r, x: sx(r.x), y: sy(r.y), rad: crested(r.team) ? CR : R, text: archShortName(r.name) }));
   const crest = (k) => h("use", { className: "ar-crest" + (CREST_OUTLINE.has(k.r.team) ? " edge" : ""), href: "#mo-crest-" + k.r.team, x: k.x - k.rad, y: k.y - k.rad, width: 2 * k.rad, height: 2 * k.rad });
   const hm = hot.hot ? marks.find((k) => k.r.id === hot.hot.key) : null;
   const by = (f) => marks.slice().sort((a, b) => f(b) - f(a));
-  const want = keep ? by((k) => Math.abs(k.r.x - k.r.y)) : [...by((k) => k.r.d).slice(0, 5), ...by((k) => -k.r.d).slice(0, 5), ...by((k) => k.r.x).slice(0, 4), ...by((k) => k.r.y).slice(0, 4)];
+  /* on a phone, five names: the furthest from the line (for players, the top three above it and two below) */
+  const want = keep ? by((k) => Math.abs(k.r.x - k.r.y)) : narrow ? [...by((k) => k.r.d).slice(0, 3), ...by((k) => -k.r.d).slice(0, 2)]
+    : [...by((k) => k.r.d).slice(0, 5), ...by((k) => -k.r.d).slice(0, 5), ...by((k) => k.r.x).slice(0, 4), ...by((k) => k.r.y).slice(0, 4)];
   const regions = keep ? [moreCorner(["Let in more than expected"], false, true, m, pw, ph), moreCorner(["Let in fewer than expected"], true, false, m, pw, ph)]
     : [moreCorner(["Scored more than expected"], false, true, m, pw, ph), moreCorner(["Scored fewer than expected"], true, false, m, pw, ph)];
-  const labels = morePlace(marks, [...new Set(want)].slice(0, narrow ? 10 : 22), [m.l + 2, m.t + 2, m.l + pw - 2, m.t + ph - 2], moreFont(), regions.map((c) => c.box));
+  const labels = morePlace(marks, [...new Set(want)].slice(0, narrow ? 5 : 22), [m.l + 2, m.t + 2, m.l + pw - 2, m.t + ph - 2], moreFont(), regions.map((c) => c.box));
   const t = hot.hot ? rows.find((r) => r.id === hot.hot.key) : null;
   const short = (team) => tshort(s.teams, team);
   const anyOg = keep && rows.some((r) => r.og > 0);
@@ -4864,7 +4888,7 @@ function MoreFinish({ s, idx, agg, cards }) {
           : [moreRow("Shots", t.n), moreRow("Goals", t.y), moreRow("xG", f2(t.x)), moreRow("Goals minus xG", signed(t.d))],
         moreGo(hot.hot.touch, "his card")) : null),
     h("p", { className: "mo-key" }, keep ? "Every goal conceded, own goals included. On the dashed line a keeper has let in as many as the xGOT of the shots he faced. Goals Prevented is xGOT faced minus every goal conceded, so his gap to the line is his Goals Prevented." :
-      "Players with five shots or more, penalties included. On the dashed line goals equal xG."),
+      "Players with five shots or more, penalties included. On the dashed line goals equal xG." + (narrow ? " Tap a dot to see who it is." : "")),
     moreTable("The " + rows.length + (keep ? " keepers" : " players") + " as a table", h(SortTable, { cols: COLS, rows, initial: { key: "d", dir: -1 }, rowKey: (r) => r.id, onRow: go, rowHref: href,
       caption: keep ? "Every keeper's goals conceded against xGOT faced" : "Every player with five shots or more, goals against xG" })));
 }
@@ -4885,7 +4909,7 @@ function MoreZones({ s, idx, anyNat }) {
   useEffect(() => { Object.assign(MORE_MEMO, { zm, zclub: clubRaw, zside: side, znat: natRaw }); }, [zm, clubRaw, side, natRaw]);
   const club = clubRaw && s.teams[clubRaw] ? clubRaw : "", nat = anyNat ? natRaw : "all";
   const hot = useMoreHot();
-  const W = Math.min(640, Math.max(280, Math.round(useWidth(hot.box, 600))));
+  const W = Math.min(640, Math.max(280, Math.round(useWidth(hot.box, 600)))), narrow = W < 600;
   const clubIds = Object.keys(s.teams).sort((a, b) => tname(s.teams, a).localeCompare(tname(s.teams, b)));
   const cells = useMemo(() => {
     const z = ZONE_ROWS.map(() => ZONE_COLS.map(() => ({ n: 0, g: 0, xg: 0 })));
@@ -4913,7 +4937,8 @@ function MoreZones({ s, idx, anyNat }) {
   const what = { shots: "shots", xg: "xG", goals: "goals", per: "xG per shot" }[zm];
   const seg = (aria, items, cur, set) => h("div", { className: "seg", role: "group", "aria-label": aria }, items.map(([key, l]) =>
     h("button", { key, type: "button", className: "seg-btn" + (cur === key ? " on" : ""), "aria-pressed": cur === key, onClick: () => set(key) }, l)));
-  const zones = [];
+  /* on a phone the numbers go over the pitch's lines, each with a rim of its zone's shade, so no line crosses one */
+  const zones = [], nums = [];
   ZONE_ROWS.forEach((r, ri) => ZONE_COLS.forEach((c, ci) => {
     const [x0, x1] = zx(ci), [y0, y1] = zy(ri), cell = cells[ri][ci], v = val(cell), z = step(v);
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, key = ri + ":" + ci;
@@ -4921,7 +4946,8 @@ function MoreZones({ s, idx, anyNat }) {
       "aria-label": name(ri, ci) + ": " + cell.n + (cell.n === 1 ? " shot, " : " shots, ") + cell.g + (cell.g === 1 ? " goal, " : " goals, ") + cell.xg.toFixed(2) + " xG" }, hot.on(key, (cx - vb.x) * k, (cy - vb.y) * k, null)),
       h("rect", { className: "mo-zf" + (z ? " z" + z : ""), x: x0 + gap, y: y0 + gap, width: x1 - x0 - 2 * gap, height: y1 - y0 - 2 * gap }),
       hot.hot && hot.hot.key === key ? h("rect", { className: "mo-zhot", x: x0 + gap, y: y0 + gap, width: x1 - x0 - 2 * gap, height: y1 - y0 - 2 * gap }) : null,
-      z ? h("text", { className: "mo-zv z" + z, x: cx, y: cy + fs * 0.36, textAnchor: "middle", style: { fontSize: fs + "px" } }, show(v)) : null));
+      z && !narrow ? h("text", { className: "mo-zv z" + z, x: cx, y: cy + fs * 0.36, textAnchor: "middle", style: { fontSize: fs + "px" } }, show(v)) : null));
+    if (z && narrow) nums.push(h("text", { key: key, className: "mo-zv halo z" + z, x: cx, y: cy + fs * 0.36, textAnchor: "middle", style: { fontSize: fs + "px", strokeWidth: 3 / k + "px" } }, show(v)));
   }));
   const ROWS = [];
   ZONE_ROWS.forEach((r, ri) => ZONE_COLS.forEach((c, ci) => { const cell = cells[ri][ci]; ROWS.push({ id: ri + ":" + ci, ri, ci, zone: name(ri, ci), n: cell.n, g: cell.g, xg: cell.xg, per: cell.n ? cell.xg / cell.n : null }); }));
@@ -4950,7 +4976,8 @@ function MoreZones({ s, idx, anyNat }) {
             h("path", { className: "pl", d: "M0," + ZONE_DEEP + " V0 H80 V" + ZONE_DEEP }),
             h("rect", { className: "pl", x: 18, y: 0, width: 44, height: 18 }), h("rect", { className: "pl", x: 30, y: 0, width: 20, height: 6 }),
             h("rect", { className: "pl", x: 36, y: -2.4, width: 8, height: 2.4 }), h("path", { className: "pl", d: "M32,18 A10,10 0 0 0 48,18" }),
-            h("path", { className: "pl", d: "M1,0 A1,1 0 0 1 0,1" }), h("path", { className: "pl", d: "M79,0 A1,1 0 0 0 80,1" }))),
+            h("path", { className: "pl", d: "M1,0 A1,1 0 0 1 0,1" }), h("path", { className: "pl", d: "M79,0 A1,1 0 0 0 80,1" })),
+          nums.length ? h("g", { "aria-hidden": "true", pointerEvents: "none" }, nums) : null),
         tc ? h(MoreTip, { hot: hot.hot, W }, h("strong", null, name(t[0], t[1])), moreRow("Shots", tc.n), moreRow("Goals", tc.g), moreRow("xG", f2(tc.xg)),
           moreRow("xG per shot", tc.n ? (tc.xg / tc.n).toFixed(2) : "\u2013", true)) : null)),
     h("div", { className: "legend" },
@@ -4964,8 +4991,12 @@ function MoreZones({ s, idx, anyNat }) {
    away), and the average over its last three matches as a line; every club on one scale, the best run first */
 function MoreForm({ s, clubs, nav, cards }) {
   const hot = useMoreHot();
-  const W = Math.max(300, Math.round(useWidth(hot.box, 1000)));
-  const cols = W >= 980 ? 4 : W >= 700 ? 3 : 2, gapX = 14, gapY = 10, pw = Math.floor((W - gapX * (cols - 1)) / cols);
+  /* the panels take the width there is on the narrowest phones, rather than the 300px floor the wider layouts keep */
+  const seen = Math.round(useWidth(hot.box, 1000)), W = seen < 600 ? Math.max(200, seen) : Math.max(300, seen);
+  /* on a phone, one club to a row, full width and shorter, the scale's numbers on the first only and no opponents under
+     the bars (a tap names them) */
+  const narrow = W < 600;
+  const cols = narrow ? 1 : W >= 980 ? 4 : W >= 700 ? 3 : 2, gapX = 14, gapY = 10, pw = Math.floor((W - gapX * (cols - 1)) / cols);
   const rows = useMemo(() => Object.values(clubs).filter((c) => c.games.length && s.teams[c.id]).map((c) => {
     const games = c.games.map((g, i, a) => { const last = a.slice(Math.max(0, i - 2), i + 1); return Object.assign({}, g, { d: g.f - g.ag, roll: last.reduce((t, y) => t + (y.f - y.ag), 0) / last.length }); });
     return { id: c.id, name: tname(s.teams, c.id), short: tshort(s.teams, c.id), games, now: games[games.length - 1].roll, per: (c.npxg - c.npxga) / c.mp, mp: c.mp };
@@ -4973,7 +5004,7 @@ function MoreForm({ s, clubs, nav, cards }) {
   if (!rows.length) return h("div", { className: "empty" }, h("strong", null, "No matches yet"), "The chart needs a match with a shot.");
   const N = Math.max(6, ...rows.map((r) => r.games.length));
   const R = Math.max(0.5, Math.ceil(Math.max(...rows.flatMap((r) => r.games.map((g) => Math.abs(g.d)))) * 2) / 2);
-  const head = 30, ph = 112, foot = 16, PH = head + ph + foot, gut = 30;
+  const head = narrow ? 26 : 30, ph = narrow ? 80 : 112, foot = narrow ? 6 : 16, PH = head + ph + foot, gut = narrow ? 24 : 30;
   const slot = (pw - gut - 2) / N, bw = Math.max(4, Math.min(26, slot * 0.62)), mid = head + ph / 2, half = ph / 2 - 6;
   const bx = (i) => gut + i * slot + slot / 2, by = (v) => mid - (v / R) * half;
   const tick = (v) => (v > 0 ? "+" : v < 0 ? MINUS : "") + moreTick(Math.abs(v));
@@ -4998,7 +5029,7 @@ function MoreForm({ s, clubs, nav, cards }) {
             CLUB_CRESTS[r.id] ? h("image", { className: "ar-crest" + (CREST_OUTLINE.has(r.id) ? " edge" : ""), href: CLUB_CRESTS[r.id], x: 0, y: 4, width: 20, height: 20 }) : null,
             h("text", { className: "mo-pn", x: CLUB_CRESTS[r.id] ? 26 : 0, y: 19 }, r.short),
             h("text", { className: "mo-pv", x: pw, y: 19, textAnchor: "end" }, (wide ? "Last three " : "") + signed(r.now)),
-            [R, 0, -R].map((v) => h("text", { key: "t" + v, className: "ar-tick mo-pt", x: gut - 6, y: by(v) + 3.5, textAnchor: "end" }, tick(v))),
+            narrow && i ? null : [R, 0, -R].map((v) => h("text", { key: "t" + v, className: "ar-tick mo-pt", x: gut - 6, y: by(v) + 3.5, textAnchor: "end" }, tick(v))),
             h("line", { className: "ar-grid", x1: gut, x2: pw, y1: by(R), y2: by(R) }), h("line", { className: "ar-grid", x1: gut, x2: pw, y1: by(-R), y2: by(-R) }),
             h("line", { className: "ar-axis", x1: gut, x2: pw, y1: mid, y2: mid }),
             r.games.map((g, j) => {
@@ -5008,7 +5039,7 @@ function MoreForm({ s, clubs, nav, cards }) {
                 hot.on(key, at.x + bx(j), at.y + by(g.d), () => nav.go({ tab: "matches", matchId: g.mid }))),
                 h("rect", { className: "mo-hit", x: bx(j) - slot / 2, y: head, width: slot, height: ph }),
                 h("rect", { className: (g.d >= 0 ? "mo-pos" : "mo-neg") + (hot.hot && hot.hot.key === key ? " hot" : ""), x: bx(j) - bw / 2, y: y0, width: bw, height: Math.max(1, y1 - y0), rx: 1.5 }),
-                slot >= 30 ? h("text", { className: "mo-px", x: bx(j), y: head + ph + 12, textAnchor: "middle" }, tshort(s.teams, g.opp)) : null);
+                slot >= 30 && !narrow ? h("text", { className: "mo-px", x: bx(j), y: head + ph + 12, textAnchor: "middle" }, tshort(s.teams, g.opp)) : null);
             }),
             h("polyline", { className: "mo-roll-halo", points: pts }),
             h("polyline", { className: "mo-roll", points: pts }),
@@ -5049,6 +5080,9 @@ function VisualiserCard({ s, idx, agg, kind, id, close }) {
      Team vs team        clubs picked from the clubs' menu, compared on the club's season
    Each head-to-head starts with two sides and takes up to five. Each keeps what was picked in it, as each chart keeps its
    switches. Under the goal threat chart, the four lists and the table follow whose chart it is and the clubs picked on it.
+   On a phone (the chart under 600px across) the two rows of buttons are one drop-down, the clubs are added from a drop-down
+   and the ones picked show as chips to take off, and the four lists come one at a time, picked on a two-by-two switch laid
+   out like the chart's corners, with their counts.
    The other views have nothing under their card but the page's foot: the lists and the table stay in the page, hidden, so a
    table opened (and sorted) under the chart is still that way on coming back. The chart stays in the page (hidden) under
    the others, so it keeps its measurements. */
@@ -5088,13 +5122,17 @@ function VisualiserView({ s, idx, agg }) {
   const [vsAll, setVs] = useState(ARCH_MEMO.vs);
   const [gvAll, setGv] = useState(ARCH_MEMO.gv);
   const [tvAll, setTv] = useState(ARCH_MEMO.tv);
-  useEffect(() => { Object.assign(ARCH_MEMO, { mode: modeRaw, whose: whoseRaw, clubs: clubsAll, kits, vs: vsAll, gv: gvAll, tv: tvAll }); }, [modeRaw, whoseRaw, clubsAll, kits, vsAll, gvAll, tvAll]);
+  const [quadRaw, setQuad] = useState(ARCH_MEMO.quad);
+  const quad = ARCH[quadRaw] ? quadRaw : "HH";
+  useEffect(() => { Object.assign(ARCH_MEMO, { mode: modeRaw, whose: whoseRaw, clubs: clubsAll, kits, vs: vsAll, gv: gvAll, tv: tvAll, quad: quadRaw }); }, [modeRaw, whoseRaw, clubsAll, kits, vsAll, gvAll, tvAll, quadRaw]);
   /* only players, keepers and clubs the page still has count (a later upload can change who is on the chart) */
   const playable = (id) => !!(id && byIdAll[id] && (byIdAll[id].mins || byIdAll[id].tagged));
   const clubs = clubsAll.filter((id) => clubIds.includes(id)).slice(0, ARCH_CLUBS), vs = vsAll.map((id) => (playable(id) ? id : null));
   const gv = gvAll.map((id) => (id && byKeeper[id] ? id : null)), tv = tvAll.map((id) => (id && s.teams[id] ? id : null));
   const boxRef = useRef(null);
   const width = useWidth(boxRef, typeof window !== "undefined" && window.innerWidth ? Math.min(1146, window.innerWidth - 66) : 1000);
+  /* a phone: the chart narrow, as archChart judges it */
+  const phone = Math.max(300, Math.round(width)) < 600;
   /* the names are measured to place them, so the chart is drawn again once the page's own fonts have loaded */
   const [fonts, setFonts] = useState(0);
   useEffect(() => {
@@ -5180,7 +5218,12 @@ function VisualiserView({ s, idx, agg }) {
   const group = (gid, label, items) => h("div", { className: "ar-group" }, h("span", { className: "ar-group-l", id: gid }, label),
     h("div", { className: "seg ar-modes", role: "group", "aria-labelledby": gid }, items.map(([k, l]) =>
       h("button", { key: k, type: "button", className: "seg-btn" + (mode === k ? " on" : ""), "aria-pressed": mode === k, onClick: () => setMode(k) }, l))));
-  const modeSwitch = h("div", { className: "ar-views" }, group("ar-g-charts", "Charts", chartViews), group("ar-g-heads", "Head to head", headViews));
+  const modeSwitch = phone ? h("div", { className: "ar-views" },
+    h("label", { className: "ar-viewpick" }, h("span", { className: "ar-group-l" }, "View"),
+      h("select", { className: "input", value: mode, onChange: (e) => setMode(e.target.value) },
+        h("optgroup", { label: "Charts" }, chartViews.map(([k, l]) => h("option", { key: k, value: k }, l))),
+        h("optgroup", { label: "Head to head" }, headViews.map(([k, l]) => h("option", { key: k, value: k }, l))))))
+    : h("div", { className: "ar-views" }, group("ar-g-charts", "Charts", chartViews), group("ar-g-heads", "Head to head", headViews));
   /* a club picked takes its colour then (archKit), against the clubs already picked; picked off, it gives it up */
   const full = clubs.length >= ARCH_CLUBS;
   const toggleClub = (id) => {
@@ -5217,7 +5260,18 @@ function VisualiserView({ s, idx, agg }) {
        chips are the chart's key */
     const whoseSwitch = anyIndian ? h("div", { className: "seg ar-whose", role: "group", "aria-label": "Whose chart" }, [["all", "All players"], ["india", "Indian players"]].map(([k, l]) =>
       h("button", { key: k, type: "button", className: "seg-btn" + (whose === k ? " on" : ""), "aria-pressed": whose === k, onClick: () => setWhose(k) }, l))) : null;
-    tools = h(Frag, null, whoseSwitch, h("div", { className: "ar-chips", role: "group", "aria-label": "Clubs on the chart" },
+    /* on a phone: a drop-down adds a club (or goes back to all of them), and the clubs picked show as chips, a tap taking one off */
+    tools = phone ? h(Frag, null, whoseSwitch, h("div", { className: "ar-clubpick" },
+      h("label", { className: "mo-pick" }, h("span", { className: "sr" }, "Clubs on the chart"),
+        h("select", { className: "input", value: "", onChange: (e) => { const v = e.target.value; if (v === "*") { setClubs([]); setKits({}); } else if (v) toggleClub(v); } },
+          h("option", { value: "" }, clubs.length ? (full ? "Three clubs at most" : "Add a club") : "All clubs"),
+          clubs.length ? h("option", { value: "*" }, "All clubs") : null,
+          clubIds.filter((id) => !clubSet.has(id)).map((id) => h("option", { key: id, value: id, disabled: full }, tname(s.teams, id))))),
+      clubs.length ? h("div", { className: "ar-chips ar-picked", role: "group", "aria-label": "Clubs picked" }, clubs.map((id) => h("button", {
+        key: id, type: "button", className: "ar-chip on", "aria-label": "Take " + tname(s.teams, id) + " off the chart", onClick: () => toggleClub(id),
+      }, kitOf(id) && whose === "all" ? h("i", { className: "dot home club-colors", style: archKitStyle(kitOf(id)), "aria-hidden": "true" }) : null,
+        h(Crest, { id, size: 18 }), tshort(s.teams, id), h(IconX)))) : null)) :
+    h(Frag, null, whoseSwitch, h("div", { className: "ar-chips", role: "group", "aria-label": "Clubs on the chart" },
       h("button", { type: "button", className: "ar-chip" + (clubs.length ? "" : " on"), "aria-pressed": !clubs.length, onClick: () => { setClubs([]); setKits({}); } }, "All clubs"),
       clubIds.map((id) => h("button", {
         /* with three picked, the rest wait until one is taken off */
@@ -5257,7 +5311,7 @@ function VisualiserView({ s, idx, agg }) {
   const lead = { HH: "npxG/90 + xA/90", HL: "npxG/90", LH: "xA/90", LL: "npxG/90 + xA/90" };
   const follow = (r) => (e) => { if (!plainClick(e)) return; e.preventDefault(); cards.go("players", r.id); };
   const fifth = view.mode === "all";
-  const quads = h("div", { className: "ar-quads", hidden: mode !== "chart" }, ARCH_ORDER.map((k) => {
+  const quadCard = (k) => {
     const list = listRows.filter((r) => archQuad(r, cut) === k).sort((a, b) => by[k](b) - by[k](a));
     return h("div", { key: k, className: "card stack tight ar-quad" },
       h("h3", { className: "h2" }, ARCH[k].name),
@@ -5266,7 +5320,15 @@ function VisualiserView({ s, idx, agg }) {
         r.card && cards ? h("a", { href: cards.href("players", r.id), onClick: follow(r) }, r.name) : h("span", null, r.name),
         h("span", { className: "ar-meta" }, " " + r.short + " \u00b7 " + r.npxg90.toFixed(2) + " npxG \u00b7 " + r.xa90.toFixed(2) + " xA")))) : null,
       list.length ? h("p", { className: "sub" }, "Leaders by " + lead[k] + ".") : h("p", { className: "sub" }, "Nobody here yet."));
-  }));
+  };
+  /* on a phone, one list at a time: a two-by-two switch laid out like the chart's corners, each with its count */
+  const inQuad = (k) => listRows.filter((r) => archQuad(r, cut) === k).length;
+  const quads = phone ? h("div", { className: "stack ar-quads-one", hidden: mode !== "chart" },
+    h("div", { className: "ar-qpick", role: "group", "aria-label": "Which corner of the chart" }, ["HL", "HH", "LL", "LH"].map((k) => h("button", {
+      key: k, type: "button", className: "ar-qbtn" + (quad === k ? " on" : ""), "aria-pressed": quad === k, onClick: () => setQuad(k),
+    }, h("b", null, ARCH[k].name), h("span", null, inQuad(k) + (inQuad(k) === 1 ? " player" : " players"))))),
+    quadCard(quad))
+    : h("div", { className: "ar-quads", hidden: mode !== "chart" }, ARCH_ORDER.map(quadCard));
 
   const COLS = [
     { key: "name", label: "Player", get: (r) => r.name, strong: true },
@@ -5290,7 +5352,8 @@ function VisualiserView({ s, idx, agg }) {
       more,
       h("div", Object.assign({ className: "ar-chart", ref: boxRef, role: "img", hidden: mode !== "chart",
         "aria-label": "Chart of " + who + ": xA per 90 across, non-penalty xG per 90 up, " + split + ". The table below lists every player." }, pointing),
-        chart ? h("div", { className: "ar-svg", dangerouslySetInnerHTML: { __html: chart.html } }) : null, ring, tipEl)),
+        chart ? h("div", { className: "ar-svg", dangerouslySetInnerHTML: { __html: chart.html } }) : null, ring, tipEl),
+      phone && mode === "chart" ? h("p", { className: "mo-key" }, "Tap a dot to see who it is.") : null),
     quads,
     h("details", { className: "card ar-all", hidden: mode !== "chart" },
       h("summary", null, (view.mode === "clubs" ? "These " : "All ") + them + " as a table"),
