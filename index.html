@@ -217,15 +217,6 @@ textarea.input { min-height: 110px; resize: vertical; }
 .xi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; align-items: start; }
 @media (max-width: 560px) { .xi-grid { grid-template-columns: minmax(0, 1fr); } }
 .xi-h { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 6px; }
-.xi-list { list-style: none; margin: 0; padding: 0; font-size: 13.5px; }
-.xi-list li { display: flex; align-items: baseline; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--line); }
-.xi-list .n { flex: none; width: 2.2em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
-.xi-list .nm { min-width: 0; overflow-wrap: anywhere; }
-.xi-list .pos { margin-left: auto; min-width: 3em; text-align: right; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: var(--muted); }
-.xi-list li.grp { padding-top: 10px; }
-.xi-list .nk { color: var(--muted); font-style: italic; }
-.xi-h .fm { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
-.xi-out { margin-top: 8px; font-size: 12.5px; color: var(--ink-2); }
 /* the Predictor's folded matches: the clubs over a bar in their colours with each result's chance inside it */
 .pred-list { display: grid; gap: 10px; }
 .card.pred { padding: 0; }
@@ -253,18 +244,16 @@ textarea.input { min-height: 110px; resize: vertical; }
 .pred-more { padding: 2px 16px 16px; }
 .fold > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
 .fold > summary::-webkit-details-marker { display: none; }
-.xi-fold > summary { border: 1px solid var(--line-2); border-radius: 7px; padding: 6px 12px; font-weight: 500; background: var(--surface); }
-.xi-fold > summary:hover { border-color: var(--ink-2); }
-.xi-fold[open] > summary { margin-bottom: 14px; }
-.xi-fold:not([open]) .when-open, .xi-fold[open] .when-shut { display: none; }
 .pred-foot { display: flex; justify-content: center; padding-top: 2px; }
 .pred-collapse { display: inline-flex; align-items: center; gap: 6px; }
 .defs-fold > summary { padding: 4px 0; }
 .defs-fold[open] > summary { margin-bottom: 12px; }
-.sc-top { display: flex; align-items: baseline; gap: 12px; margin: 0; }
-.sc-nm { min-width: 0; font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
-.sc-p { margin-left: auto; font-family: var(--font-display); font-weight: 700; font-size: 26px; line-height: 1.05; color: var(--ink); font-variant-numeric: tabular-nums; }
-.sc-why, .sc-next { margin: 4px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+.sc-list { list-style: none; margin: 0; padding: 0; }
+.sc-list li { display: flex; align-items: baseline; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.sc-list li:last-child { border-bottom: 0; }
+.sc-list .nm { min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+.sc-list li:first-child .nm { font-weight: 600; }
+.sc-list .pc { margin-left: auto; font-family: var(--font-display); font-weight: 700; font-size: 20px; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
 
 /* ---------- match screen ---------- */
 .back { align-self: flex-start; }
@@ -5570,7 +5559,7 @@ function MethodView({ s, idx, agg }) {
 /* ============================================================
    THE PREDICTOR (the public page only)
    The next five matches not yet marked finished, as the tracker saved them (Reader.data's next): for each, the chances of
-   its result and its goals, and both clubs' likely starting elevens. Everything is worked out here, from the finished
+   its result and its goals, and each side's likeliest scorers. Everything is worked out here, from the finished
    matches the page carries, each time it opens.
    - Ratings (Predict.fit): an attack and a defence number per club, from what each side created in every finished match:
      its non-penalty xG, with its actual non-penalty goals counting for 30% (PRED.goals). Recent matches count more: one
@@ -5583,13 +5572,15 @@ function MethodView({ s, idx, agg }) {
      own rates of penalties (as xG) and own goals per side per match. Its scores follow two Poissons with the Dixon-Coles
      correction, which makes low-scoring draws a little likelier (PRED.rho). Every chance comes from that grid of scores,
      those for a half or the last quarter of an hour from when this season's goals have come (Predict.timing).
-   - Likely starting elevens (Predict.lineup): the club's preferred formation (the Squads tab), slot by slot. Each player
-     is worth his recent starts, the club's latest match counting twice the one before and so on (PRED.xiHalf), a
-     substitute's appearance a fifth of a start (PRED.sub), times how well his position suits the slot (FIT). The eleven is
-     the set worth most with at most four non-Indians (PRED.cap, the ISL's rule), solved exactly (Predict.assign). The keeper
-     is the one who has kept goal most lately. Anyone sent off in the club's last match (taken off with nobody coming on)
-     misses its next one (Predict.suspended), and a player no longer in the squad is not picked. A club with no formation
-     set gets whichever of the five suits its players best. Listed keeper, defenders, midfielders, forwards (RANK).
+   - Likely starting elevens (Predict.lineup), not shown: the likely scorers are picked from them. The club's preferred
+     formation (the Squads tab), slot by slot. Each player is worth half his part in the club's last match and half his
+     share of all its matches this season (PRED.xiLast), a start counting 1 and a substitute's appearance a fifth
+     (PRED.sub), times how well his position suits the slot (FIT). The eleven is the set worth most with at most four
+     non-Indians (PRED.cap, the ISL's rule), solved exactly (Predict.assign). The keeper is rated the same way on the
+     matches he kept goal in. Anyone sent off in the club's last match (taken off with nobody coming on) misses its next
+     one (Predict.suspended), and a player no longer in the squad is not picked. A club with no formation set gets
+     whichever of the five suits its players best. Replayed over the season, 8.6 of each eleven are right, as with the
+     earlier rating that let each match count twice the one before it.
    - Likely scorers (Predict.scoring, Predict.scorers): each side's expected goals without the league's penalty and
      own-goal rates (Predict.match's np), shared among its likely eleven. A player's part is his share of his club's
      non-penalty xG while he was on the pitch this season (pulled towards his position's usual share by PRED.share xG),
@@ -5597,16 +5588,16 @@ function MethodView({ s, idx, agg }) {
      match-up: how much more of the opponent's conceded xG falls in the zones his shots come from than in the zones his
      club's come from, each weighed against the league's (the Visualiser's thirty shot zones; each shape pulled towards
      the league's, or his position's, by PRED.zone xG, and PRED.floor spreads a little of the league's xG over every zone
-     so none is impossible; the words name the zone that tilts a player's chance most, or his main zone where the tilt
-     is under PRED.tilt). The league's penalty rate (as xG) goes to whoever took the club's latest penalty, if he
-     starts, for the minutes he plays. His chance of scoring is 1 - e^-(his expected goals). Replayed over the season, the
+     so none is impossible). The league's penalty rate (as xG) goes to whoever took the club's latest penalty, if he
+     starts, for the minutes he plays. His chance of scoring is 1 - e^-(his expected goals); the three likeliest show.
+     Replayed over the season, the
      top pick scored in 31% of matches, as the chances said; the zones move a chance by a few points, and neither helped
      nor hurt the replay at this setting (stronger zone effects made it slightly worse), and the whole season beat
      weighting recent matches more for these shares.
    The settings were chosen by replaying the season to date, each match predicted from the matches before it.
    ============================================================ */
-const PRED = { half: 45, goals: 0.3, pull: 4, homePull: 40, home0: Math.log(0.538 / 0.462), rho: -0.1, top: 10, xiHalf: 1, sub: 0.2, cap: 4, untagged: 0.5, misfit: 0.05,
-  share: 2, mins: 1, zone: 4, floor: 0.01, tilt: 0.02 };
+const PRED = { half: 45, goals: 0.3, pull: 4, homePull: 40, home0: Math.log(0.538 / 0.462), rho: -0.1, top: 10, xiLast: 0.5, sub: 0.2, cap: 4, untagged: 0.5, misfit: 0.05,
+  share: 2, mins: 1, zone: 4, floor: 0.01 };
 const Predict = (() => {
   const dayOf = (iso) => {
     const p = String(iso || "").split("-").map(Number);
@@ -5841,8 +5832,10 @@ const Predict = (() => {
     const games = clubGames(matches, team).filter(({ m, sd }) => m.lu && m.lu[sd] && (m.lu[sd].xi || []).length);
     if (!games.length) return null;
     const score = {}, keep = {}, last = {}, by = {};
+    /* the club's last match (games[0]) counts PRED.xiLast, and the rest is spread evenly over all its matches this season,
+       the last one too: half for starting the last match, half for how regularly he has started */
     games.forEach(({ m, sd }, k) => {
-      const w = Math.pow(0.5, k / PRED.xiHalf), L = m.lu[sd], gk = m.gk && m.gk[sd];
+      const w = (k === 0 ? PRED.xiLast : 0) + (1 - PRED.xiLast) / games.length, L = m.lu[sd], gk = m.gk && m.gk[sd];
       for (const p of L.xi) { score[p] = (score[p] || 0) + w; if (!(p in last)) last[p] = k; }
       for (const u of L.subs || []) if (u && u.on) score[u.on] = (score[u.on] || 0) + PRED.sub * w;
       if (gk) keep[gk] = (keep[gk] || 0) + w;
@@ -5927,17 +5920,13 @@ const Predict = (() => {
     return { P, T, Pz, ST, MS, X, C, pens, L, tot, gP, gT, gZ, all: tt > 0 ? tp / tt : 0, allZ, startAvg: ns ? ms / ns : 80 };
   }
   /* one side's likely starters (picks: [{ p, slot }]), each with his chance of scoring, best first: lamNp his club's
-     non-penalty expected goals, pen the league's penalty rate. Each comes with the season's facts behind it: his share of
-     his club's xG, and the zone adding most to his match-up of those he has shot from, with his share of xG from it and
-     the opponent's and the league's shares of conceded xG there: the zone that tilts his match-up most, the way it tilts,
-     or where it hardly tilts the zone most of his xG comes from. */
+     non-penalty expected goals, pen the league's penalty rate */
   function scorers(S, club, opp, lamNp, pen, picks) {
     if (!S || !S.X[club] || !S.X[opp]) return [];
     const L = S.L, Pi = shapeOf(S.X[club], PRED.zone, L), kB = shapeOf(S.C[opp], PRED.zone, L).map((v, z) => v / L[z]), den = dot(Pi, kB);
     const ids = picks.map((c) => c.p), taken = S.pens[club];
     let taker = null;
     for (let k = taken.length - 1; k >= 0 && !taker; k--) if (ids.indexOf(taken[k]) >= 0) taker = taken[k];
-    const totS = total(S.tot), cS = total(S.C[opp]);
     return picks.filter((c) => c.p).map((c, k) => {
       const g = SC_GROUP[c.slot] || "", gp = g !== "GK" && S.gT[g] > 0;
       const psi = g === "GK" ? 0 : gp ? S.gP[g] / S.gT[g] : S.all, piz = g === "GK" ? L : shapeOf(gp ? S.gZ[g] : S.allZ, PRED.zone, L);
@@ -5945,18 +5934,7 @@ const Predict = (() => {
       const share = (P + PRED.share * psi) / (T + PRED.share), pip = shapeOf(pz, PRED.zone, piz), zf = den > 0 ? dot(pip, kB) / den : 1;
       const mins = ((S.MS[c.p] || 0) + PRED.mins * S.startAvg) / ((S.ST[c.p] || 0) + PRED.mins);
       const e = lamNp * (mins / 90) * share * zf, pe = c.p === taker ? pen * (mins / 90) : 0;
-      /* the zone for the words, of those he has shot from: where the match-up tilts his chance by more than PRED.tilt, the
-         zone tilting it most that way; where it hardly tilts, the zone most of his xG comes from */
-      const up = zf >= 1 + PRED.tilt, down = zf <= 1 - PRED.tilt;
-      let zb = -1, best = 0;
-      for (let z = 0; z < NZ; z++) {
-        if (!(pz[z] > 0)) continue;
-        const v = up ? pip[z] * (kB[z] - 1) : down ? -pip[z] * (kB[z] - 1) : pz[z];
-        if (zb < 0 || v > best) { zb = z; best = v; }
-      }
-      return { p: c.p, slot: c.slot, prob: 1 - Math.exp(-(e + pe)), e, pen: pe, share, zone: zf, mins, k,
-        facts: { share: T > 0 ? P / T : null, zone: zb, his: zb >= 0 ? pz[zb] / P : null, opp: zb >= 0 && cS > 0 ? S.C[opp][zb] / cS : null,
-          league: zb >= 0 && totS > 0 ? S.tot[zb] / totS : null, taker: c.p === taker } };
+      return { p: c.p, slot: c.slot, prob: 1 - Math.exp(-(e + pe)), e, pen: pe, share, zone: zf, mins, k };
     }).sort((a, b) => b.prob - a.prob || a.k - b.k);
   }
   return { fit, timing, match, suspended, lineup, assign, rank, group, scoring, scorers };
@@ -5974,8 +5952,7 @@ const PRED_DEFS = [
   ["Expected goals", "Each club's attack and defence are rated from the xG it has created and conceded in every finished match, with its actual goals counting for a little. Recent matches count more: one played six weeks before the latest counts half as much, so current form matters without the rest of the season being forgotten. Each side's expected goals come from its attack against the other's defence, with home advantage and the league's usual share of penalties and own goals."],
   ["Chances", "Every percentage follows from the expected goals: they give the chance of each possible score, and the result, both teams scoring, three or more goals and the clean sheets add those up. Low-scoring draws are made a little likelier than that alone would say, as they are in most leagues. The chances of a goal in each half and after the 75th minute follow when this season's goals have come."],
   ["Home advantage", "The ISL's over its last four seasons, weighed against this season's matches. A club playing at a ground that is its opponent's home too, as in Kolkata, in Delhi and at Fatorda, gets none."],
-  ["Likely starting XIs", "Each club's preferred formation, filled with the likeliest player for every position: who has started most lately, the latest match counting twice as much as the one before, in a position that suits him. No more than four overseas players, as ISL rules allow. A player sent off in his club's last match misses the next one. Listed goalkeeper first, then defenders, midfielders and forwards, each with the position he is predicted to play. Injuries, other suspensions and new signings are not known here."],
-  ["Likely scorers", "Each side's expected goals, leaving out penalties and own goals, shared among its likely starters: by how much of the club's non-penalty xG each has had this season while on the pitch, and how long he usually plays. Then the shot zones, as in the Visualiser: where a player's shots come from, set against where the opponent concedes, each compared with the league as a whole. A player who shoots from where the opponent is most open gets a bigger share, one who shoots from where it is tight a smaller one. The club's penalties go to whoever took its latest one, if he starts. Each chance is of scoring at least once. Replaying the season so far, the top pick scored in about three matches in ten."],
+  ["Likely scorers", "The three likeliest scorers on each side, each with his chance of scoring at least once. First, who is likely to start: each club's preferred formation, filled position by position with no more than four overseas players, as ISL rules allow, and without anyone sent off in the club's last match. Each player counts half for starting the club's last match and half for how many of its matches he has started this season. Each side's expected goals, leaving out penalties and own goals, are then shared among those starters: by how much of the club's non-penalty xG each has had this season while on the pitch, and how long he usually plays. The shot zones, as in the Visualiser, tilt that: where a player's shots come from, set against where the opponent concedes, each compared with the league as a whole. The club's penalties go to whoever took its latest one, if he starts. Injuries, other suspensions and new signings are not known here. Replaying the season so far, the top pick scored in about three matches in ten."],
   ["How sure", "These are chances, not certainties: football has few goals, and even the best models call only about half of all results right."],
 ];
 
@@ -6045,8 +6022,8 @@ function PredictMatch({ s, idx, g, R, T, S, games, open, toggle, close, href }) 
     open ? h(PredictDetails, { s, idx, g, R, S, games, p, nm, sh, close: () => { asked.current = true; close(); } }) : null);
 }
 
-/* the rest of one match's prediction, under its line: when and where, the expected goals, result and goals, the likely
-   scorers, and the likely elevens folded away until asked for; Collapse at the foot */
+/* the rest of one match's prediction, under its line: when and where, the expected goals, result and goals, and the
+   likeliest scorers, picked from each club's likely eleven (worked out, not shown); Collapse at the foot */
 function PredictDetails({ s, idx, g, R, S, games, p, nm, sh, close }) {
   /* both clubs' likely elevens, and who is suspended; the likely scorers come from the elevens */
   const sides = useMemo(() => ["h", "a"].map((sd) => {
@@ -6080,47 +6057,18 @@ function PredictDetails({ s, idx, g, R, S, games, p, nm, sh, close }) {
           stat("A goal after 75 minutes", pct(p.late))))),
     h("section", { className: "stack tight" },
       h("h3", { className: "label" }, "Likely scorers"),
-      h("div", { className: "xi-grid" }, sides.map((x, k) => h(PredictScorers, { key: x.sd, s, idx, team: x.team, opp: x.opp, list: sc[k], xi: !!x.xi })))),
-    h("details", { className: "fold xi-fold" },
-      h("summary", null, h("span", { className: "when-shut" }, "Show likely XIs"), h("span", { className: "when-open" }, "Hide likely XIs"), h(IconDown)),
-      h("div", { className: "xi-grid" }, sides.map((x) => h(PredictXI, { key: x.sd, s, idx, team: x.team, xi: x.xi, out: x.out })))),
+      h("div", { className: "xi-grid" }, sides.map((x, k) => h(PredictScorers, { key: x.sd, s, idx, team: x.team, list: sc[k], xi: !!x.xi })))),
     h("div", { className: "pred-foot" }, h("button", { type: "button", className: "btn pred-collapse", onClick: close }, h(IconDown), "Collapse")));
 }
 
-/* a club's likeliest scorer and why, from the season's facts: his share of the club's xG, the zone his shots come from
-   against where the opponent concedes, penalties; then the next two */
-function PredictScorers({ s, idx, team, opp, list, xi }) {
-  const top = list[0], rest = list.slice(1, 3), f = top ? top.facts : null, bits = [];
-  if (f) {
-    if (f.share != null) bits.push(pct(f.share) + " of " + tshort(s.teams, team) + "'s non-penalty xG when he plays.");
-    if (f.zone >= 0 && f.opp != null && f.league != null) {
-      const where = ZONE_COLS[f.zone % ZONE_COLS.length][2] + ", " + ZONE_ROWS[Math.floor(f.zone / ZONE_COLS.length)][2];
-      bits.push(pct(f.his) + " of his comes from " + where + ", where " + tshort(s.teams, opp) + " concede " + (f.opp < 0.9 * f.league ? "only " : "") + pct(f.opp) + " of theirs (league " + pct(f.league) + ").");
-    }
-    if (f.taker) bits.push("On penalties.");
-  }
+/* a club's three likeliest scorers, likeliest first, each with his chance of scoring */
+function PredictScorers({ s, idx, team, list, xi }) {
+  const top = list.slice(0, 3);
   return h("div", { className: "sc" },
     h("div", { className: "xi-h" }, h(Crest, { id: team, size: 22 }), h("span", null, tname(s.teams, team))),
-    top ? h(Frag, null,
-      h("p", { className: "sc-top" }, h("span", { className: "sc-nm" }, pname(idx, top.p)), h("b", { className: "sc-p" }, pct(top.prob))),
-      bits.length ? h("p", { className: "sc-why" }, bits.join(" ")) : null,
-      rest.length ? h("p", { className: "sc-next" }, "Then " + rest.map((r) => pname(idx, r.p) + " " + pct(r.prob)).join(", ") + ".") : null)
+    top.length ? h("ol", { className: "sc-list", "aria-label": "Likeliest scorers for " + tname(s.teams, team) },
+      top.map((r) => h("li", { key: r.p }, h("span", { className: "nm" }, pname(idx, r.p)), h("span", { className: "pc" }, pct(r.prob)))))
       : h("p", { className: "sub" }, xi ? "No one to pick yet." : "No line-ups in yet."));
-}
-
-function PredictXI({ s, idx, team, xi, out }) {
-  /* keeper, defenders, midfielders, forwards; players in the same position by shirt number */
-  const num = (p) => (p && idx[p] && typeof idx[p].num === "number" && isFinite(idx[p].num) ? idx[p].num : Infinity);
-  const rows = xi ? xi.slots.map((slot, k) => ({ slot, p: xi.pick[k] }))
-    .sort((a, b) => Predict.rank(a.slot) - Predict.rank(b.slot) || num(a.p) - num(b.p) || (a.p && b.p ? pname(idx, a.p).localeCompare(pname(idx, b.p)) : 0)) : [];
-  const list = rows.map((r, k) => h("li", { key: r.slot + "-" + k, className: k && Predict.group(r.slot) !== Predict.group(rows[k - 1].slot) ? "grp" : undefined },
-    h("span", { className: "n" }, num(r.p) !== Infinity ? String(num(r.p)) : ""),
-    h("span", { className: r.p ? "nm" : "nm nk" }, r.p ? pname(idx, r.p) : "Not known"),
-    h("span", { className: "pos" }, r.slot)));
-  return h("div", { className: "xi" },
-    h("div", { className: "xi-h" }, h(Crest, { id: team, size: 22 }), h("span", null, tname(s.teams, team)), xi ? h("span", { className: "fm" }, xi.formation) : null),
-    list.length ? h("ol", { className: "xi-list", "aria-label": "Likely starting XI for " + tname(s.teams, team) + (xi ? ", " + xi.formation : "") }, list) : h("p", { className: "sub" }, "No line-ups in yet."),
-    out.length ? h("p", { className: "xi-out" }, "Out: " + out.map((o) => pname(idx, o.p) + ", suspended after his red card against " + tname(s.teams, o.opp)).join("; ") + ".") : null);
 }
 
 /* ============================================================
