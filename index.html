@@ -5589,15 +5589,20 @@ function MethodView({ s, idx, agg }) {
      club's come from, each weighed against the league's (the Visualiser's thirty shot zones; each shape pulled towards
      the league's, or his position's, by PRED.zone xG, and PRED.floor spreads a little of the league's xG over every zone
      so none is impossible). The league's penalty rate (as xG) goes to whoever took the club's latest penalty, if he
-     starts, for the minutes he plays. His chance of scoring is 1 - e^-(his expected goals); the three likeliest show.
-     Replayed over the season, the
-     top pick scored in 31% of matches, as the chances said; the zones move a chance by a few points, and neither helped
-     nor hurt the replay at this setting (stronger zone effects made it slightly worse), and the whole season beat
-     weighting recent matches more for these shares.
+     starts, for the minutes he plays. Then his conversion: (his non-penalty goals at the league's conversion rate +
+     PRED.finish) / (his non-penalty xG + PRED.finish), so his own record counts in proportion to his chances, half
+     once he has had PRED.finish xG; taken relative to his club-mates' (the side's expected goals stay what the match
+     says), so a player scoring below his xG passes some of his chance to them. His chance of scoring is
+     1 - e^-(his expected goals); the three likeliest show. Replayed over the season, the top pick scored in 31% of
+     matches, as the chances said; the zones move a chance by a few points, and neither helped nor hurt the replay at
+     this setting (stronger zone effects made it slightly worse), and the whole season beat weighting recent matches more
+     for these shares. Conversion improved the replay's scores a little at every strength tried, from 3 to 80 xG; this
+     season's spread of conversion between players is no wider than luck alone would make it, so PRED.finish is kept
+     towards the cautious end.
    The settings were chosen by replaying the season to date, each match predicted from the matches before it.
    ============================================================ */
 const PRED = { half: 45, goals: 0.3, pull: 4, homePull: 40, home0: Math.log(0.538 / 0.462), rho: -0.1, top: 10, xiLast: 0.5, sub: 0.2, cap: 4, untagged: 0.5, misfit: 0.05,
-  share: 2, mins: 1, zone: 4, floor: 0.01 };
+  share: 2, mins: 1, zone: 4, floor: 0.01, finish: 10 };
 const Predict = (() => {
   const dayOf = (iso) => {
     const p = String(iso || "").split("-").map(Number);
@@ -5865,11 +5870,13 @@ const Predict = (() => {
   const shapeOf = (v, pull, prior) => { const s = total(v); return v.map((x, z) => (x + pull * prior[z]) / (s + pull)); };
   /* the positions whose usual share of a club's xG, and zones, stand in where a player has little to go on */
   const SC_GROUP = { GK: "GK", CB: "CB", RB: "FB", LB: "FB", RWB: "FB", LWB: "FB", CDM: "DM", CM: "CM", RM: "CM", LM: "CM", CAM: "AM", LW: "W", RW: "W", CF: "CF" };
-  /* the season so far: each player's non-penalty xG (in all and by zone), his club's while he was on the pitch (his own
-     shots always count, so his share never passes 1), his starts and their minutes; each club's non-penalty xG by zone,
-     taken and conceded; who took each club's penalties, oldest first */
+  /* the season so far: each player's non-penalty xG (in all and by zone) and goals, his club's xG while he was on the
+     pitch (his own shots always count, so his share never passes 1), his starts and their minutes; each club's
+     non-penalty xG by zone, taken and conceded; who took each club's penalties, oldest first; the league's non-penalty
+     goals per xG */
   function scoring(matches, teams) {
-    const pos = {}, P = {}, T = {}, Pz = {}, ST = {}, MS = {}, X = {}, C = {}, pens = {};
+    const pos = {}, P = {}, T = {}, Pz = {}, ST = {}, MS = {}, X = {}, C = {}, pens = {}, PG = {};
+    let lg = 0, lx = 0;
     for (const t of Object.keys(teams || {})) for (const p of teams[t].players || []) if (SC_GROUP[p.pos]) pos[p.id] = SC_GROUP[p.pos];
     const club0 = (t) => { if (!X[t]) { X[t] = zeros(); C[t] = zeros(); pens[t] = []; } };
     Object.keys(teams || {}).forEach(club0);
@@ -5884,19 +5891,20 @@ const Predict = (() => {
           if (x.sit === "pen") { pens[club].push(x.p); continue; }
           const v = Model.xg(x) || 0, z = zoneIx(x);
           open.push({ x, v, z });
+          lx += v; lg += x.out === "goal" ? 1 : 0;
           if (z >= 0) { X[club][z] += v; C[opp][z] += v; }
         }
         const spells = mn[sd] || {};
         for (const pid of Object.keys(spells)) {
           const sp = spells[pid], to = sp.to == null ? mn.full : sp.to, pz = Pz[pid] || (Pz[pid] = zeros());
-          let tv = 0, pv = 0;
+          let tv = 0, pv = 0, gv = 0;
           for (const o of open) {
             const mine = o.x.p === pid;
             if (!(mine || (typeof o.x.min === "number" && sp.from < o.x.min && o.x.min <= to))) continue;
             tv += o.v;
-            if (mine) { pv += o.v; if (o.z >= 0) pz[o.z] += o.v; }
+            if (mine) { pv += o.v; gv += o.x.out === "goal" ? 1 : 0; if (o.z >= 0) pz[o.z] += o.v; }
           }
-          T[pid] = (T[pid] || 0) + tv; P[pid] = (P[pid] || 0) + pv;
+          T[pid] = (T[pid] || 0) + tv; P[pid] = (P[pid] || 0) + pv; PG[pid] = (PG[pid] || 0) + gv;
           if (sp.start) { ST[pid] = (ST[pid] || 0) + 1; MS[pid] = (MS[pid] || 0) + sp.mins; }
         }
       }
@@ -5917,25 +5925,32 @@ const Predict = (() => {
     }
     let ns = 0, ms = 0;
     for (const pid of Object.keys(ST)) { ns += ST[pid]; ms += MS[pid]; }
-    return { P, T, Pz, ST, MS, X, C, pens, L, tot, gP, gT, gZ, all: tt > 0 ? tp / tt : 0, allZ, startAvg: ns ? ms / ns : 80 };
+    return { P, T, Pz, ST, MS, X, C, pens, L, tot, gP, gT, gZ, all: tt > 0 ? tp / tt : 0, allZ, startAvg: ns ? ms / ns : 80, PG, conv: lx > 0 ? lg / lx : 1 };
   }
   /* one side's likely starters (picks: [{ p, slot }]), each with his chance of scoring, best first: lamNp his club's
-     non-penalty expected goals, pen the league's penalty rate */
+     non-penalty expected goals, pen the league's penalty rate. Each player's part allows for his conversion (fin),
+     relative to his club-mates', so the side's expected goals are shared differently but not changed. */
   function scorers(S, club, opp, lamNp, pen, picks) {
     if (!S || !S.X[club] || !S.X[opp]) return [];
     const L = S.L, Pi = shapeOf(S.X[club], PRED.zone, L), kB = shapeOf(S.C[opp], PRED.zone, L).map((v, z) => v / L[z]), den = dot(Pi, kB);
     const ids = picks.map((c) => c.p), taken = S.pens[club];
     let taker = null;
     for (let k = taken.length - 1; k >= 0 && !taker; k--) if (ids.indexOf(taken[k]) >= 0) taker = taken[k];
-    return picks.filter((c) => c.p).map((c, k) => {
+    const rows = picks.filter((c) => c.p).map((c, k) => {
       const g = SC_GROUP[c.slot] || "", gp = g !== "GK" && S.gT[g] > 0;
       const psi = g === "GK" ? 0 : gp ? S.gP[g] / S.gT[g] : S.all, piz = g === "GK" ? L : shapeOf(gp ? S.gZ[g] : S.allZ, PRED.zone, L);
       const P = S.P[c.p] || 0, T = S.T[c.p] || 0, pz = S.Pz[c.p] || zeros();
       const share = (P + PRED.share * psi) / (T + PRED.share), pip = shapeOf(pz, PRED.zone, piz), zf = den > 0 ? dot(pip, kB) / den : 1;
       const mins = ((S.MS[c.p] || 0) + PRED.mins * S.startAvg) / ((S.ST[c.p] || 0) + PRED.mins);
       const e = lamNp * (mins / 90) * share * zf, pe = c.p === taker ? pen * (mins / 90) : 0;
-      return { p: c.p, slot: c.slot, prob: 1 - Math.exp(-(e + pe)), e, pen: pe, share, zone: zf, mins, k };
-    }).sort((a, b) => b.prob - a.prob || a.k - b.k);
+      const fin = ((S.PG[c.p] || 0) / S.conv + PRED.finish) / (P + PRED.finish);
+      return { p: c.p, slot: c.slot, prob: 0, e, pen: pe, share, zone: zf, mins, k, fin };
+    });
+    let base = 0, adj = 0;
+    for (const r of rows) { base += r.e; adj += r.e * r.fin; }
+    const bar = base > 0 ? adj / base : 1;
+    for (const r of rows) { r.e = r.e * r.fin / bar; r.prob = 1 - Math.exp(-(r.e + r.pen)); }
+    return rows.sort((a, b) => b.prob - a.prob || a.k - b.k);
   }
   return { fit, timing, match, suspended, lineup, assign, rank, group, scoring, scorers };
 })();
@@ -5952,7 +5967,7 @@ const PRED_DEFS = [
   ["Expected goals", "Each club's attack and defence are rated from the xG it has created and conceded in every finished match, with its actual goals counting for a little. Recent matches count more: one played six weeks before the latest counts half as much, so current form matters without the rest of the season being forgotten. Each side's expected goals come from its attack against the other's defence, with home advantage and the league's usual share of penalties and own goals."],
   ["Chances", "Every percentage follows from the expected goals: they give the chance of each possible score, and the result, both teams scoring, three or more goals and the clean sheets add those up. Low-scoring draws are made a little likelier than that alone would say, as they are in most leagues. The chances of a goal in each half and after the 75th minute follow when this season's goals have come."],
   ["Home advantage", "The ISL's over its last four seasons, weighed against this season's matches. A club playing at a ground that is its opponent's home too, as in Kolkata, in Delhi and at Fatorda, gets none."],
-  ["Likely scorers", "The three likeliest scorers on each side, each with his chance of scoring at least once. First, who is likely to start: each club's preferred formation, filled position by position with no more than four overseas players, as ISL rules allow, and without anyone sent off in the club's last match. Each player counts half for starting the club's last match and half for how many of its matches he has started this season. Each side's expected goals, leaving out penalties and own goals, are then shared among those starters: by how much of the club's non-penalty xG each has had this season while on the pitch, and how long he usually plays. The shot zones, as in the Visualiser, tilt that: where a player's shots come from, set against where the opponent concedes, each compared with the league as a whole. The club's penalties go to whoever took its latest one, if he starts. Injuries, other suspensions and new signings are not known here. Replaying the season so far, the top pick scored in about three matches in ten."],
+  ["Likely scorers", "The three likeliest scorers on each side, each with his chance of scoring at least once. First, who is likely to start: each club's preferred formation, filled position by position with no more than four overseas players, as ISL rules allow, and without anyone sent off in the club's last match. Each player counts half for starting the club's last match and half for how many of its matches he has started this season. Each side's expected goals, leaving out penalties and own goals, are then shared among those starters: by how much of the club's non-penalty xG each has had this season while on the pitch, how long he usually plays, and how well he has turned his chances into goals compared with his club-mates. Conversion counts more the more chances a player has had, since over a few matches much of it is luck. The shot zones, as in the Visualiser, tilt that: where a player's shots come from, set against where the opponent concedes, each compared with the league as a whole. The club's penalties go to whoever took its latest one, if he starts. Injuries, other suspensions and new signings are not known here. Replaying the season so far, the top pick scored in about three matches in ten."],
   ["How sure", "These are chances, not certainties: football has few goals, and even the best models call only about half of all results right."],
 ];
 
